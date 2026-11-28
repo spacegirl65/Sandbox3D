@@ -88,7 +88,7 @@ namespace Sandbox3D::Engine
             Renderer::ShaderStage stage
         );
 
-        // Registers an in-memory or procedural asset (e.g. "builtin/cube.mesh") directly into the pool
+        // Registers an in-memory or procedural asset (e.g. "primitive/cube.mesh") directly into the pool
         template<typename T>
             requires std::movable<T>
         static AssetHandle<T> Register(std::string_view logicalPath, T&& instance, bool isProcedural = true)

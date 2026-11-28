@@ -40,6 +40,33 @@ namespace Sandbox3D::Editor
         return SceneObjectIcon::Base;
     }
 
+    AssetItemIcon ResolveAssetItemIcon(Engine::ArchiveCategory category) noexcept
+    {
+        switch (category)
+        {
+        case Engine::ArchiveCategory::Meshes:
+            return AssetItemIcon::Mesh;
+        case Engine::ArchiveCategory::Materials:
+            return AssetItemIcon::Material;
+        case Engine::ArchiveCategory::Textures:
+            return AssetItemIcon::Texture;
+        case Engine::ArchiveCategory::Terrain:
+            return AssetItemIcon::Terrain;
+        case Engine::ArchiveCategory::Shaders:
+            return AssetItemIcon::Shader;
+        case Engine::ArchiveCategory::Fonts:
+            return AssetItemIcon::Font;
+        case Engine::ArchiveCategory::Audio:
+            return AssetItemIcon::Audio;
+        case Engine::ArchiveCategory::Physics:
+        case Engine::ArchiveCategory::Interface:
+        case Engine::ArchiveCategory::Scenes:
+        case Engine::ArchiveCategory::Unknown:
+        default:
+            return AssetItemIcon::File;
+        }
+    }
+
     void DrawPanelIcon(ImDrawList* dl, PanelIcon icon, const ImVec2& center, float size, ImU32 col)
     {
         const float half   = size * 0.5f;
@@ -221,6 +248,105 @@ namespace Sandbox3D::Editor
                 ImVec2(x0 + size * 0.94f, baseY),
                 col
             );
+            break;
+        }
+        }
+    }
+
+    void DrawAssetItemIcon(ImDrawList* dl, AssetItemIcon icon, const ImVec2& center, float size, ImU32 col)
+    {
+        const float half   = size * 0.5f;
+        const float x0     = center.x - half;
+        const float y0     = center.y - half;
+        const float x1     = center.x + half;
+        const float y1     = center.y + half;
+        const float stroke = std::max(1.2f, size * 0.11f);
+
+        switch (icon)
+        {
+        case AssetItemIcon::Folder:
+        {
+            const float tabRight = x0 + size * 0.46f;
+            const float tabY     = y0 + size * 0.20f;
+            const float bodyTop  = y0 + size * 0.34f;
+            const float bodyBot  = y0 + size * 0.84f;
+            dl->AddRectFilled(ImVec2(x0 + size * 0.06f, tabY), ImVec2(tabRight, bodyTop + 1.5f), col, 1.5f, ImDrawFlags_RoundCornersTop);
+            dl->AddRect(ImVec2(x0 + size * 0.06f, bodyTop), ImVec2(x1 - size * 0.06f, bodyBot), col, 1.5f, 0, stroke);
+            break;
+        }
+        case AssetItemIcon::Mesh:
+        {
+            DrawSceneObjectIcon(dl, SceneObjectIcon::Body, center, size, col);
+            break;
+        }
+        case AssetItemIcon::Material:
+        {
+            const float radius = size * 0.40f;
+            dl->AddCircle(center, radius, col, 16, stroke);
+            dl->AddCircleFilled(ImVec2(center.x - radius * 0.32f, center.y - radius * 0.32f), std::max(1.3f, size * 0.11f), col);
+            break;
+        }
+        case AssetItemIcon::Texture:
+        {
+            const float pad = size * 0.10f;
+            dl->AddRect(ImVec2(x0 + pad, y0 + pad), ImVec2(x1 - pad, y1 - pad), col, 1.5f, 0, stroke);
+            dl->AddCircleFilled(ImVec2(x0 + size * 0.34f, y0 + size * 0.34f), std::max(1.2f, size * 0.09f), col);
+            dl->AddLine(ImVec2(x0 + pad, y1 - size * 0.24f), ImVec2(x0 + size * 0.48f, y0 + size * 0.54f), col, stroke);
+            dl->AddLine(ImVec2(x0 + size * 0.48f, y0 + size * 0.54f), ImVec2(x1 - pad, y1 - size * 0.28f), col, stroke);
+            break;
+        }
+        case AssetItemIcon::Terrain:
+        {
+            DrawSceneObjectIcon(dl, SceneObjectIcon::Terrain, center, size, col);
+            break;
+        }
+        case AssetItemIcon::Shader:
+        {
+            const float midY = center.y;
+            dl->AddLine(ImVec2(x0 + size * 0.34f, y0 + size * 0.24f), ImVec2(x0 + size * 0.10f, midY), col, stroke);
+            dl->AddLine(ImVec2(x0 + size * 0.10f, midY), ImVec2(x0 + size * 0.34f, y0 + size * 0.76f), col, stroke);
+            dl->AddLine(ImVec2(x0 + size * 0.66f, y0 + size * 0.24f), ImVec2(x0 + size * 0.90f, midY), col, stroke);
+            dl->AddLine(ImVec2(x0 + size * 0.90f, midY), ImVec2(x0 + size * 0.66f, y0 + size * 0.76f), col, stroke);
+            break;
+        }
+        case AssetItemIcon::Font:
+        {
+            dl->AddLine(ImVec2(x0 + size * 0.22f, y0 + size * 0.84f), ImVec2(center.x, y0 + size * 0.16f), col, stroke);
+            dl->AddLine(ImVec2(center.x, y0 + size * 0.16f), ImVec2(x0 + size * 0.78f, y0 + size * 0.84f), col, stroke);
+            dl->AddLine(ImVec2(x0 + size * 0.32f, y0 + size * 0.60f), ImVec2(x0 + size * 0.68f, y0 + size * 0.60f), col, stroke);
+            break;
+        }
+        case AssetItemIcon::Audio:
+        {
+            constexpr float pi = 3.14159265358979323846f;
+            dl->AddRectFilled(ImVec2(x0 + size * 0.12f, y0 + size * 0.38f), ImVec2(x0 + size * 0.30f, y0 + size * 0.62f), col);
+            dl->AddTriangleFilled(
+                ImVec2(x0 + size * 0.28f, y0 + size * 0.38f),
+                ImVec2(x0 + size * 0.54f, y0 + size * 0.20f),
+                ImVec2(x0 + size * 0.54f, y0 + size * 0.80f),
+                col
+            );
+            dl->PathArcTo(ImVec2(x0 + size * 0.54f, center.y), size * 0.26f, -pi * 0.32f, pi * 0.32f, 8);
+            dl->PathStroke(col, 0, stroke);
+            break;
+        }
+        case AssetItemIcon::File:
+        default:
+        {
+            const float left   = x0 + size * 0.18f;
+            const float right  = x0 + size * 0.82f;
+            const float top    = y0 + size * 0.12f;
+            const float bottom = y0 + size * 0.88f;
+            const float fold   = size * 0.22f;
+            const ImVec2 outline[5] =
+            {
+                ImVec2(left, top),
+                ImVec2(right - fold, top),
+                ImVec2(right, top + fold),
+                ImVec2(right, bottom),
+                ImVec2(left, bottom)
+            };
+            dl->AddPolyline(outline, 5, col, ImDrawFlags_Closed, stroke);
             break;
         }
         }

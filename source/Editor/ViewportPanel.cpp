@@ -580,7 +580,7 @@ namespace Sandbox3D::Editor
                         const float normX = (mousePos.x - viewportMin.x) / available.x;
                         const float normY = (mousePos.y - viewportMin.y) / available.y;
                         const Maths::RayD pickRay = BuildPickRay(m_camera, normX, normY);
-                        context.selectedObjectId = PickSceneObject(*context.scene, pickRay);
+                        context.SelectObject(PickSceneObject(*context.scene, pickRay));
                     }
                 }
                 else

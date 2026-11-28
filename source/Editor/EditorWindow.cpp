@@ -407,9 +407,10 @@ namespace Sandbox3D::Editor
 
     void EditorWindow::SetScene(Engine::Scene* scene) noexcept
     {
-        m_context.scene            = scene;
-        m_context.selectedObjectId = 0;
+        m_context.scene = scene;
+        m_context.ClearSelection();
         m_sceneHierarchyPanel.ResetTransientState();
+        m_resourceBrowserPanel.ResetTransientState();
     }
 
     std::shared_ptr<Engine::Base> EditorWindow::GetSelectedObject() const noexcept
@@ -688,7 +689,7 @@ namespace Sandbox3D::Editor
         }
         if (m_showResourceBrowser)
         {
-            m_resourceBrowserPanel.Draw(m_showResourceBrowser);
+            m_resourceBrowserPanel.Draw(m_context, m_showResourceBrowser, m_italicFont);
         }
         if (m_showTerminal)
         {

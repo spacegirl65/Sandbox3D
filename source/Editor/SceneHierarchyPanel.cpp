@@ -87,7 +87,7 @@ namespace Sandbox3D::Editor
             {
                 Engine::Base::SetParent(created, parent);
             }
-            context.selectedObjectId = created->GetId();
+            context.SelectObject(created->GetId());
         }
     }
 
@@ -226,7 +226,7 @@ namespace Sandbox3D::Editor
         const bool rowRightClicked = ImGui::IsItemClicked(ImGuiMouseButton_Right);
         if (rowRightClicked)
         {
-            context.selectedObjectId = objId;
+            context.SelectObject(objId);
         }
         if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
         {
@@ -343,7 +343,7 @@ namespace Sandbox3D::Editor
 
         if (rowLeftClicked && !toggledAny)
         {
-            context.selectedObjectId = objId;
+            context.SelectObject(objId);
         }
 
         // Right-aligned muted type badge to the left of the toggles

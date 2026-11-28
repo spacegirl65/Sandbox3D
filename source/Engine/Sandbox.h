@@ -159,9 +159,9 @@ namespace Sandbox3D
         mutable std::vector<Renderer::RenderItem> m_cachedRenderItems;
         Engine::SpatialGrid                       m_spatialGrid{ 1000.0 };
         std::vector<Engine::SpatialCell*>         m_visibleCells;
-        Engine::AssetHandle<Renderer::Mesh>       m_debugCellMeshHandle{};
-        Engine::AssetHandle<Renderer::Mesh>       m_activeCellMeshHandle{};
-        Engine::AssetHandle<Renderer::Material>   m_debugCellMaterialHandle{};
+        std::shared_ptr<Renderer::Mesh>           m_debugCellMesh;
+        std::shared_ptr<Renderer::Mesh>           m_activeCellMesh;
+        std::shared_ptr<Renderer::Material>       m_debugCellMaterial;
         bool                                      m_showDebugCells{ false };
 
         Maths::Vec3D                       m_initialCameraPosition{ -1696.5, 1230.1, -2020.1 };

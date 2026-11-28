@@ -82,7 +82,7 @@ namespace Sandbox3D::Editor
         void SetScene(Engine::Scene* scene) noexcept;
         [[nodiscard]] Engine::Scene* GetScene() const noexcept { return m_context.scene; }
         [[nodiscard]] uint32_t GetSelectedObjectId() const noexcept { return m_context.selectedObjectId; }
-        void SetSelectedObjectId(uint32_t objectId) noexcept { m_context.selectedObjectId = objectId; }
+        void SetSelectedObjectId(uint32_t objectId) noexcept { m_context.SelectObject(objectId); }
         [[nodiscard]] std::shared_ptr<Engine::Base> GetSelectedObject() const noexcept;
         void SetCameraPose(const Maths::Vec3D& position, double yaw, double pitch) noexcept;
 

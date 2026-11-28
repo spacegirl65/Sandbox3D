@@ -2,6 +2,8 @@
 
 #pragma once
 
+#include "Engine/AssetId.h"
+
 #include <imgui.h>
 #include <span>
 #include <string_view>
@@ -35,10 +37,25 @@ namespace Sandbox3D::Editor
         Terrain
     };
 
+    enum class AssetItemIcon
+    {
+        Folder,
+        Mesh,
+        Material,
+        Texture,
+        Terrain,
+        Shader,
+        Font,
+        Audio,
+        File
+    };
+
     [[nodiscard]] SceneObjectIcon ResolveSceneObjectIcon(const Engine::Base& object);
+    [[nodiscard]] AssetItemIcon ResolveAssetItemIcon(Engine::ArchiveCategory category) noexcept;
 
     void DrawPanelIcon(ImDrawList* dl, PanelIcon icon, const ImVec2& center, float size, ImU32 col);
     void DrawSceneObjectIcon(ImDrawList* dl, SceneObjectIcon icon, const ImVec2& center, float size, ImU32 col);
+    void DrawAssetItemIcon(ImDrawList* dl, AssetItemIcon icon, const ImVec2& center, float size, ImU32 col);
     void DrawPowerIcon(ImDrawList* dl, const ImVec2& center, float size, ImU32 col);
     void DrawEyeIcon(ImDrawList* dl, const ImVec2& center, float size, ImU32 col, bool visible);
     void DrawCurrentWindowTabIcon(PanelIcon icon);
