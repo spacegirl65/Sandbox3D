@@ -917,20 +917,21 @@ namespace Sandbox3D::Renderer
                     for (size_t i = 0; i < instanceCount; ++i)
                     {
                         const auto* item = batch.items[i];
+                        const Material* resolvedMaterial = batch.material ? batch.material : item->ResolveMaterial();
                         dest[i].cameraRelativeMVP   = m_camera->CalculateCameraRelativeMVP(item->worldMatrix);
                         dest[i].cameraRelativeWorld = m_camera ? m_camera->CalculateCameraRelativeWorld(item->worldMatrix) : Maths::Mat4x4(item->worldMatrix);
                         dest[i].colorTint           = item->colorTint;
 
-                        if (item->material && !item->material->IsTerrain())
+                        if (resolvedMaterial && !resolvedMaterial->IsTerrain())
                         {
                             constexpr float defaultAmbientOcclusion = 1.0f;
                             dest[i].materialParams = Maths::Vec4(
-                                item->material->GetRoughness(),
-                                item->material->GetMetallic(),
-                                item->material->GetSpecular(),
+                                resolvedMaterial->GetRoughness(),
+                                resolvedMaterial->GetMetallic(),
+                                resolvedMaterial->GetSpecular(),
                                 defaultAmbientOcclusion
                             );
-                            dest[i].colorTint = item->colorTint * item->material->GetAlbedo();
+                            dest[i].colorTint = item->colorTint * resolvedMaterial->GetAlbedo();
                         }
                         else
                         {
@@ -1040,20 +1041,21 @@ namespace Sandbox3D::Renderer
                     for (size_t i = 0; i < instanceCount; ++i)
                     {
                         const auto* item = batch.items[i];
+                        const Material* resolvedMaterial = batch.material ? batch.material : item->ResolveMaterial();
                         dest[i].cameraRelativeMVP   = m_camera->CalculateCameraRelativeMVP(item->worldMatrix);
                         dest[i].cameraRelativeWorld = m_camera ? m_camera->CalculateCameraRelativeWorld(item->worldMatrix) : Maths::Mat4x4(item->worldMatrix);
                         dest[i].colorTint           = item->colorTint;
 
-                        if (item->material && !item->material->IsTerrain())
+                        if (resolvedMaterial && !resolvedMaterial->IsTerrain())
                         {
                             constexpr float defaultAmbientOcclusion = 1.0f;
                             dest[i].materialParams = Maths::Vec4(
-                                item->material->GetRoughness(),
-                                item->material->GetMetallic(),
-                                item->material->GetSpecular(),
+                                resolvedMaterial->GetRoughness(),
+                                resolvedMaterial->GetMetallic(),
+                                resolvedMaterial->GetSpecular(),
                                 defaultAmbientOcclusion
                             );
-                            dest[i].colorTint = item->colorTint * item->material->GetAlbedo();
+                            dest[i].colorTint = item->colorTint * resolvedMaterial->GetAlbedo();
                         }
                         else
                         {
