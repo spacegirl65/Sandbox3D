@@ -62,8 +62,13 @@ namespace Sandbox3D::Engine
     void Character::SetWorldMatrix(const Mat4x4D& worldMatrix)
     {
         Body::SetWorldMatrix(worldMatrix);
-        m_yaw = std::atan2(worldMatrix.m[2][0], worldMatrix.m[2][2]);
-        SynchroniseTransforms();
+        m_yaw = worldMatrix.GetEulerAngles().y;
+
+        const Vec3D headPivotWorld = GetPosition() + Vec3D(0.0, m_headPivotHeight, 0.0);
+        const QuatD headQuat       = QuatD::FromEulerAngles(m_pitch, m_yaw, 0.0);
+        m_headTransform = headQuat.ToRotationMatrix4x4();
+        m_headTransform.SetTranslation(headPivotWorld);
+        SynchroniseCamera();
     }
 
     void Character::SetHeadPivotHeight(double height) noexcept
