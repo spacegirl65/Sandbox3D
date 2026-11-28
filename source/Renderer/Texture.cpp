@@ -1,7 +1,7 @@
 // Copyright © 2026 spacegirl65. All Rights Reserved.
 
 #include "Texture.h"
-#include "Engine/Assets/MappedFile.h"
+#include "Engine/MappedFile.h"
 
 #include <algorithm>
 #include <cstring>

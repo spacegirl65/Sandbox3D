@@ -28,16 +28,16 @@
     <ClInclude Include="source\Engine\AssetManager.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="source\Engine\Assets\AssetId.h">
+    <ClInclude Include="source\Engine\AssetId.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="source\Engine\Assets\AssetHandle.h">
+    <ClInclude Include="source\Engine\AssetHandle.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="source\Engine\Assets\AssetPool.h">
+    <ClInclude Include="source\Engine\AssetPool.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="source\Engine\Assets\MappedFile.h">
+    <ClInclude Include="source\Engine\MappedFile.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="source\Engine\Base.h">
@@ -170,7 +170,7 @@
     <ClCompile Include="source\Engine\Base.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="source\Engine\Assets\MappedFile.cpp">
+    <ClCompile Include="source\Engine\MappedFile.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="source\Engine\Body.cpp">

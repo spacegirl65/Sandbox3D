@@ -1,8 +1,8 @@
 // Copyright © 2026 spacegirl65. All Rights Reserved.
 
-#include "Engine/Assets/AssetHandle.h"
-#include "Engine/Assets/AssetId.h"
-#include "Engine/Assets/AssetPool.h"
+#include "Engine/AssetHandle.h"
+#include "Engine/AssetId.h"
+#include "Engine/AssetPool.h"
 
 #include <cassert>
 #include <iostream>

@@ -1,6 +1,6 @@
 // Copyright © 2026 spacegirl65. All Rights Reserved.
 
-#include "Engine/Assets/MappedFile.h"
+#include "Engine/MappedFile.h"
 #include "Renderer/Mesh.h"
 
 #include <cassert>
