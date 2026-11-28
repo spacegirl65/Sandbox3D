@@ -591,11 +591,13 @@ namespace Sandbox3D::Editor
             m_isFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows);
             if (m_isFocused && available.x >= 1.0f && available.y >= 1.0f)
             {
+                // Match the object selection outline colour (0.925, 0.933, 0.949) in EditorSelectionOutline.hlsl
+                constexpr ImU32 focusOutlineColour = IM_COL32(236, 238, 242, 255);
                 const ImVec2 viewportMax(viewportMin.x + available.x, viewportMin.y + available.y);
                 ImGui::GetWindowDrawList()->AddRect(
                     ImVec2(viewportMin.x + 0.5f, viewportMin.y + 0.5f),
                     ImVec2(viewportMax.x - 0.5f, viewportMax.y - 0.5f),
-                    IM_COL32(38, 112, 225, 255),
+                    focusOutlineColour,
                     0.0f,
                     0,
                     1.0f
