@@ -75,7 +75,7 @@ namespace Sandbox3D::Editor
                 double hitDist = 0.0;
                 bool hit = false;
 
-                if (const auto mesh = body->GetMesh())
+                if (const auto* mesh = body->ResolveMesh())
                 {
                     const Maths::Mat4x4D& world = body->GetWorldMatrix();
                     const Maths::Mat4x4D invWorld = world.Inverted();

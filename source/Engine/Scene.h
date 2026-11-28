@@ -32,6 +32,8 @@ namespace Sandbox3D::Engine
         std::weak_ptr<Base>   parent;
 
         bool                             hasBody{ false };
+        AssetHandle<Renderer::Mesh>      meshHandle{};
+        AssetHandle<Material>            materialHandle{};
         std::shared_ptr<Renderer::Mesh>  mesh;
         std::shared_ptr<Collider>        collider;
         std::shared_ptr<Material>        material;
@@ -144,6 +146,8 @@ namespace Sandbox3D::Engine
 
         // Explicit render item registration and collection
         void AddRenderItem(Renderer::RenderItem item);
+        void AddRenderItem(AssetHandle<Renderer::Mesh> meshHandle, const Maths::Mat4x4D& worldMatrix = Maths::Mat4x4D::Identity(), const std::string& name = {});
+        void AddRenderItem(AssetHandle<Renderer::Mesh> meshHandle, AssetHandle<Renderer::Material> materialHandle, const Maths::Mat4x4D& worldMatrix = Maths::Mat4x4D::Identity(), const std::string& name = {});
         void AddRenderItem(std::shared_ptr<Renderer::Mesh> mesh, const Maths::Mat4x4D& worldMatrix = Maths::Mat4x4D::Identity(), const std::string& name = {});
         void AddRenderItem(std::shared_ptr<Renderer::Mesh> mesh, std::shared_ptr<Renderer::Material> material, const Maths::Mat4x4D& worldMatrix = Maths::Mat4x4D::Identity(), const std::string& name = {});
         void RemoveRenderItem(std::string_view name);

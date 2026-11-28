@@ -225,9 +225,16 @@ namespace Sandbox3D::Editor
         if (const auto selected = GetSelectedObject();
             selected && selected->IsActive() && selected->IsVisible())
         {
-            if (const auto* body = dynamic_cast<const Engine::Body*>(selected.get()); body && body->GetMesh())
+            if (const auto* body = dynamic_cast<const Engine::Body*>(selected.get()); body && body->HasMesh())
             {
-                m_viewportPanel.GetRenderer().SetSelectionHighlight(body->GetMesh(), body->GetWorldMatrix());
+                if (body->GetMeshHandle().IsValid())
+                {
+                    m_viewportPanel.GetRenderer().SetSelectionHighlight(body->GetMeshHandle(), body->GetWorldMatrix());
+                }
+                else
+                {
+                    m_viewportPanel.GetRenderer().SetSelectionHighlight(body->GetCustomMesh(), body->GetWorldMatrix());
+                }
             }
             else
             {

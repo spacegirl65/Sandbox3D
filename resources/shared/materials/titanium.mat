@@ -1,0 +1,9 @@
+name = Titanium
+shader = Standard
+albedo = 0.82, 0.8, 0.78, 1
+roughness = 0.15
+metallic = 1
+specular = 1
+emissive = 0, 0, 0
+light_channels = Default | Character
+flags = None

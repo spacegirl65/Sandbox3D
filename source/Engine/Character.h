@@ -20,6 +20,7 @@ namespace Sandbox3D::Engine
 
     public:
         explicit Character(std::string_view name = "Character");
+        Character(AssetHandle<Renderer::Mesh> meshHandle, std::string_view name = "Character");
         Character(std::shared_ptr<Renderer::Mesh> mesh, std::string_view name = "Character");
         ~Character() override = default;
 

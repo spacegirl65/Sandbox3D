@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "AssetHandle.h"
 #include "Base.h"
 #include "Collider.h"
 #include "LightChannel.h"
@@ -22,6 +23,10 @@ namespace Sandbox3D::Engine
     {
     public:
         explicit Body(std::string_view name = "Body");
+        explicit Body(AssetHandle<Renderer::Mesh> meshHandle, std::string_view name = "Body");
+        Body(AssetHandle<Renderer::Mesh> meshHandle, std::shared_ptr<Collider> collider, std::string_view name = "Body");
+        Body(AssetHandle<Renderer::Mesh> meshHandle, AssetHandle<Material> materialHandle, std::string_view name = "Body");
+        Body(AssetHandle<Renderer::Mesh> meshHandle, std::shared_ptr<Collider> collider, AssetHandle<Material> materialHandle, std::string_view name = "Body");
         explicit Body(std::shared_ptr<Renderer::Mesh> mesh, std::string_view name = "Body");
         Body(std::shared_ptr<Renderer::Mesh> mesh, std::shared_ptr<Collider> collider, std::string_view name = "Body");
         Body(std::shared_ptr<Renderer::Mesh> mesh, std::shared_ptr<Material> material, std::string_view name = "Body");
@@ -42,14 +47,25 @@ namespace Sandbox3D::Engine
         void SetWorldMatrix(const Maths::Mat4x4D& worldMatrix) override;
         void SetVisible(bool visible) noexcept override;
 
-        // Visual mesh access & configuration
+        // Visual mesh handle and resolution accessors
+        [[nodiscard]] AssetHandle<Renderer::Mesh> GetMeshHandle() const noexcept { return m_meshHandle; }
+        void SetMesh(AssetHandle<Renderer::Mesh> meshHandle) noexcept;
+        [[nodiscard]] const Renderer::Mesh* ResolveMesh() const noexcept;
+        [[nodiscard]] Renderer::Mesh* ResolveMeshMutable() noexcept;
+        [[nodiscard]] bool HasMesh() const noexcept { return ResolveMesh() != nullptr; }
+        [[nodiscard]] std::shared_ptr<Renderer::Mesh> GetCustomMesh() const noexcept { return m_mesh; }
         [[nodiscard]] std::shared_ptr<Renderer::Mesh> GetMesh() const noexcept { return m_mesh; }
         void SetMesh(std::shared_ptr<Renderer::Mesh> mesh);
 
-        // Material access & configuration
+        // Material handle and resolution accessors
+        [[nodiscard]] AssetHandle<Material> GetMaterialHandle() const noexcept { return m_materialHandle; }
+        void SetMaterial(AssetHandle<Material> materialHandle) noexcept;
+        [[nodiscard]] const Material* ResolveMaterial() const noexcept;
+        [[nodiscard]] Material* ResolveMaterialMutable() noexcept;
+        [[nodiscard]] bool HasMaterial() const noexcept { return ResolveMaterial() != nullptr; }
+        [[nodiscard]] std::shared_ptr<Material> GetCustomMaterial() const noexcept { return m_material; }
         [[nodiscard]] std::shared_ptr<Material> GetMaterial() const noexcept { return m_material; }
         void SetMaterial(std::shared_ptr<Material> material);
-        [[nodiscard]] bool HasMaterial() const noexcept { return m_material != nullptr; }
 
         // Spatial collider access & configuration
         [[nodiscard]] bool HasCollider() const noexcept { return m_collider != nullptr; }
@@ -102,13 +118,16 @@ namespace Sandbox3D::Engine
         void SetLightChannels(uint32_t channels) noexcept;
 
         // Renderable query interface overrides
-        [[nodiscard]] bool IsRenderable() const noexcept override { return m_mesh != nullptr; }
+        [[nodiscard]] bool IsRenderable() const noexcept override { return HasMesh(); }
         [[nodiscard]] std::span<const Renderer::RenderItem> GetRenderItems() const noexcept override;
 
     protected:
         void SynchroniseRenderItem() const noexcept;
+        void AssignDefaultMaterial();
 
     protected:
+        AssetHandle<Renderer::Mesh>       m_meshHandle{};
+        AssetHandle<Material>             m_materialHandle{};
         std::shared_ptr<Renderer::Mesh>   m_mesh;
         std::shared_ptr<Collider>         m_collider;
         std::shared_ptr<Material>         m_material;

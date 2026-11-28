@@ -77,6 +77,10 @@ namespace Sandbox3D::Engine
 
         // Generates Direct3D 12 RenderItem for cell wireframe debugging boundary
         [[nodiscard]] Renderer::RenderItem CreateDebugRenderItem(
+            AssetHandle<Renderer::Mesh> debugMeshHandle,
+            AssetHandle<Renderer::Material> debugMaterialHandle
+        ) const noexcept;
+        [[nodiscard]] Renderer::RenderItem CreateDebugRenderItem(
             std::shared_ptr<Renderer::Mesh> debugMesh,
             std::shared_ptr<Renderer::Material> debugMaterial
         ) const noexcept;

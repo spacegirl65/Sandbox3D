@@ -21,7 +21,8 @@ namespace Sandbox3D::Renderer
         // Filter active visible items and classify into opaque and transparent queues
         for (const auto& item : renderItems)
         {
-            if (!item.isVisible || !item.mesh)
+            const Mesh* resolvedMesh = item.ResolveMesh();
+            if (!item.isVisible || !resolvedMesh)
             {
                 continue;
             }
@@ -29,7 +30,7 @@ namespace Sandbox3D::Renderer
             // Perform CPU view frustum culling when a valid camera frustum is provided
             if (cullingFrustum)
             {
-                const auto& sphere = item.mesh->GetBoundingSphere();
+                const auto& sphere = resolvedMesh->GetBoundingSphere();
                 if (sphere.radius > 0.0f)
                 {
                     const Maths::BoundingSphereD worldSphere = item.GetWorldBoundingSphereD();
@@ -48,10 +49,11 @@ namespace Sandbox3D::Renderer
                 }
             }
 
-            const std::string& shaderName = (item.material && item.material->IsUnlit())
+            const Material* resolvedMaterial = item.ResolveMaterial();
+            const std::string& shaderName = (resolvedMaterial && resolvedMaterial->IsUnlit())
                 ? "Unlit"
-                : (item.material && !item.material->GetShaderName().empty())
-                    ? item.material->GetShaderName()
+                : (resolvedMaterial && !resolvedMaterial->GetShaderName().empty())
+                    ? resolvedMaterial->GetShaderName()
                     : "Standard";
 
             const PipelineState* pso = &defaultPso;
@@ -70,18 +72,18 @@ namespace Sandbox3D::Renderer
 
             const Maths::Vec3D itemPos = item.worldMatrix.GetTranslation();
             const double depthSq = (itemPos - cameraPosition).LengthSquared();
-            const bool isTransparent = item.material && item.material->IsTransparent();
+            const bool isTransparent = resolvedMaterial && resolvedMaterial->IsTransparent();
 
             RenderQueueItem queueItem{
                 .item          = &item,
                 .pso           = pso,
-                .material      = item.material.get(),
-                .mesh          = item.mesh.get(),
+                .material      = resolvedMaterial,
+                .mesh          = resolvedMesh,
                 .depthSq       = depthSq,
                 .isTransparent = isTransparent
             };
 
-            const bool isUnlit = item.material && item.material->IsUnlit();
+            const bool isUnlit = resolvedMaterial && resolvedMaterial->IsUnlit();
             if (isUnlit)
             {
                 m_unlitItems.push_back(queueItem);

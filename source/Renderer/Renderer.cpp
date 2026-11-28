@@ -507,6 +507,7 @@ namespace Sandbox3D::Renderer
         m_exposureHistory.Reset();
         m_selectionMaskMsaaTexture.Reset();
         m_selectionMaskTexture.Reset();
+        m_selectionMeshHandle = Engine::AssetHandle<Mesh>::Invalid();
         m_selectionMesh.reset();
         m_gizmoDepthBuffer.Reset();
         m_gizmoDsvHeap.Reset();
@@ -766,11 +767,12 @@ namespace Sandbox3D::Renderer
                     m_cachedTotalVertices    = 0;
                     for (const auto& item : renderItems)
                     {
-                        if (item.isVisible && item.mesh)
+                        const Mesh* resolvedMesh = item.ResolveMesh();
+                        if (item.isVisible && resolvedMesh)
                         {
                             ++m_cachedVisibleMeshCount;
-                            m_cachedTotalTriangles += item.mesh->GetTriangleCount();
-                            m_cachedTotalVertices  += item.mesh->GetVertexCount();
+                            m_cachedTotalTriangles += resolvedMesh->GetTriangleCount();
+                            m_cachedTotalVertices  += resolvedMesh->GetVertexCount();
                         }
                     }
 
@@ -1366,7 +1368,10 @@ namespace Sandbox3D::Renderer
         }
 
         // Composite pixel-edge silhouette outline around the selected editor mesh
-        if (m_selectionMesh &&
+        const Mesh* selectionMesh = m_selectionMeshHandle.IsValid()
+            ? Engine::Assets::TryGet(m_selectionMeshHandle)
+            : m_selectionMesh.get();
+        if (selectionMesh &&
             m_selectionMaskMsaaTexture &&
             m_selectionMaskTexture &&
             m_bloomRtvHeap &&
@@ -1391,8 +1396,8 @@ namespace Sandbox3D::Renderer
             const DynamicAllocation maskAlloc = m_dynamicConstantBuffer.Allocate(maskCb);
             commandList->SetGraphicsRootConstantBufferView(0, maskAlloc.gpuAddress);
 
-            m_selectionMesh->Bind(commandList);
-            m_selectionMesh->DrawBound(commandList, 1, 0);
+            selectionMesh->Bind(commandList);
+            selectionMesh->DrawBound(commandList, 1, 0);
             ++totalDrawCalls;
 
             D3D12_RESOURCE_BARRIER preResolve[2]{};
@@ -1899,6 +1904,7 @@ namespace Sandbox3D::Renderer
         m_exposureHistory.Reset();
         m_selectionMaskMsaaTexture.Reset();
         m_selectionMaskTexture.Reset();
+        m_selectionMeshHandle = Engine::AssetHandle<Mesh>::Invalid();
         m_selectionMesh.reset();
 
         D3D12_HEAP_PROPERTIES defaultHeapProps{};

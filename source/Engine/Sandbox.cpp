@@ -1,6 +1,7 @@
 // Copyright © 2026 spacegirl65. All Rights Reserved.
 
 #include "Sandbox.h"
+#include "Assets.h"
 #include "Collider.h"
 #include "Terrain/TerrainMesh.h"
 #include "Terrain/TerrainCollider.h"
@@ -337,35 +338,57 @@ namespace Sandbox3D
         }
         */
 
-        // Initialise debug spatial cell wireframe meshes and material
-        if (device)
-        {
-            const Maths::Vec4 gridLineColor(1.0f, 1.0f, 1.0f, 0.5f);
-            m_debugCellMesh = Renderer::Mesh::CreateWireframeBox(
-                device,
-                1.0f,
-                0.002f,
-                gridLineColor,
-                Maths::Vec4(1.0f, 1.0f, 1.0f, 0.0f)
-            );
-            m_activeCellMesh = Renderer::Mesh::CreateWireframeBox(
-                device,
-                1.0f,
-                0.002f,
-                gridLineColor,
-                Maths::Vec4(1.0f, 1.0f, 1.0f, 0.15f)
-            );
-        }
-        m_debugCellMaterial = Renderer::Material::CreateUnlit(Maths::Vec4::White(), "DebugCellMaterial");
+        // Register procedural built-in primitive meshes, debug spatial cell assets, and core materials in Engine::Assets
+        Engine::AssetHandle<Renderer::Mesh> characterMeshHandle{};
+        Engine::AssetHandle<Renderer::Material> titaniumMaterialHandle{};
 
-        constexpr std::string_view characterMeshPath = "resources/entities/character.mesh";
-        std::shared_ptr<Renderer::Mesh> characterMesh;
-        if (device)
+        if (Engine::Assets::IsInitialised())
         {
-            characterMesh = Renderer::Mesh::LoadFromFile(device, characterMeshPath);
+            if (device)
+            {
+                auto registerBuiltinMesh = [device](std::string_view logicalPath, std::shared_ptr<Renderer::Mesh> generatedMesh, std::string_view displayName) -> Engine::AssetHandle<Renderer::Mesh>
+                {
+                    if (!generatedMesh)
+                    {
+                        return Engine::AssetHandle<Renderer::Mesh>::Invalid();
+                    }
+                    generatedMesh->SetName(displayName);
+                    return Engine::Assets::Register<Renderer::Mesh>(logicalPath, std::move(*generatedMesh), true);
+                };
+
+                (void)registerBuiltinMesh("builtin/cube.mesh", Renderer::Mesh::CreateCube(device), "Cube");
+                (void)registerBuiltinMesh("builtin/sphere.mesh", Renderer::Mesh::CreateSphere(device), "Sphere");
+                (void)registerBuiltinMesh("builtin/cone.mesh", Renderer::Mesh::CreateCone(device), "Cone");
+                (void)registerBuiltinMesh("builtin/quad.mesh", Renderer::Mesh::CreateQuad(device), "Quad");
+
+                const Maths::Vec4 gridLineColor(1.0f, 1.0f, 1.0f, 0.5f);
+                m_debugCellMeshHandle = registerBuiltinMesh(
+                    "builtin/debug_cell.mesh",
+                    Renderer::Mesh::CreateWireframeBox(device, 1.0f, 0.002f, gridLineColor, Maths::Vec4(1.0f, 1.0f, 1.0f, 0.0f)),
+                    "DebugCellBox"
+                );
+                m_activeCellMeshHandle = registerBuiltinMesh(
+                    "builtin/active_cell.mesh",
+                    Renderer::Mesh::CreateWireframeBox(device, 1.0f, 0.002f, gridLineColor, Maths::Vec4(1.0f, 1.0f, 1.0f, 0.15f)),
+                    "ActiveCellBox"
+                );
+            }
+
+            if (auto debugMat = Renderer::Material::CreateUnlit(Maths::Vec4::White(), "DebugCellMaterial"))
+            {
+                m_debugCellMaterialHandle = Engine::Assets::Register<Renderer::Material>("builtin/debug_cell.mat", std::move(*debugMat), true);
+            }
+
+            (void)Engine::Assets::Load<Renderer::Material>("shared/materials/default.mat");
+            titaniumMaterialHandle = Engine::Assets::Load<Renderer::Material>("shared/materials/titanium.mat");
+
+            if (device)
+            {
+                characterMeshHandle = Engine::Assets::Load<Renderer::Mesh>("entities/character.mesh");
+            }
         }
 
-        auto character = m_scene.CreateBody<Engine::Character>(characterMesh, "PlayerCharacter");
+        auto character = m_scene.CreateBody<Engine::Character>(characterMeshHandle, "PlayerCharacter");
         constexpr double groundClearance = 0.02;
         constexpr double playerSpawnX    = 0.0;
         constexpr double playerSpawnZ    = -2650.0;
@@ -378,14 +401,10 @@ namespace Sandbox3D
         constexpr double playerInitialPitch = -0.05;
         character->SetOrientation(playerInitialYaw, playerInitialPitch);
 
-        auto characterMaterial = std::make_shared<Renderer::Material>("Titanium");
-        characterMaterial->SetShaderName("Standard");
-        characterMaterial->SetAlbedo(0.82f, 0.80f, 0.78f, 1.0f);
-        characterMaterial->SetRoughness(0.15f);
-        characterMaterial->SetMetallic(1.0f);
-        characterMaterial->SetSpecular(1.0f);
-        characterMaterial->SetLightChannels(Engine::LightChannel::Default | Engine::LightChannel::Character);
-        character->SetMaterial(characterMaterial);
+        if (titaniumMaterialHandle.IsValid())
+        {
+            character->SetMaterial(titaniumMaterialHandle);
+        }
         m_scene.SetCharacter(character);
         m_spatialGrid.InsertEntity(character, character->GetWorldBoundingBox().GetCenter());
 
@@ -425,7 +444,7 @@ namespace Sandbox3D
         m_cachedRenderItems.clear();
         m_scene.CollectRenderItems(m_cachedRenderItems);
 
-        if (includeDebugOverlays && m_showDebugCells && m_debugCellMesh)
+        if (includeDebugOverlays && m_showDebugCells && m_debugCellMeshHandle.IsValid())
         {
             const auto* activeCamera = GetActiveCamera();
             const Maths::Vec3D cameraPos = activeCamera ? activeCamera->GetPosition() : Maths::Vec3D::Zero();
@@ -441,13 +460,13 @@ namespace Sandbox3D
                     {
                         continue;
                     }
-                    m_cachedRenderItems.push_back(cell->CreateDebugRenderItem(m_debugCellMesh, m_debugCellMaterial));
+                    m_cachedRenderItems.push_back(cell->CreateDebugRenderItem(m_debugCellMeshHandle, m_debugCellMaterialHandle));
                 }
             }
 
-            if (isCameraInsideGridCell && m_activeCellMesh)
+            if (isCameraInsideGridCell && m_activeCellMeshHandle.IsValid())
             {
-                m_cachedRenderItems.push_back(activeCell->CreateDebugRenderItem(m_activeCellMesh, m_debugCellMaterial));
+                m_cachedRenderItems.push_back(activeCell->CreateDebugRenderItem(m_activeCellMeshHandle, m_debugCellMaterialHandle));
             }
         }
 

@@ -1,0 +1,9 @@
+name = DefaultMaterial
+shader = Standard
+albedo = 1, 1, 1, 1
+roughness = 0.5
+metallic = 0
+specular = 0.5
+emissive = 0, 0, 0
+light_channels = Default | Character
+flags = None

@@ -4,6 +4,8 @@
 
 #include "Mesh.h"
 #include "Material.h"
+#include "Engine/AssetHandle.h"
+#include "Engine/Assets.h"
 #include "Engine/LightChannel.h"
 #include "Maths/Maths.h"
 
@@ -35,20 +37,37 @@ namespace Sandbox3D::Renderer
     // Represents an active instance of a Mesh placed in the 3D world with a 64-bit transform
     struct RenderItem
     {
-        std::shared_ptr<Mesh>     mesh{};
-        std::shared_ptr<Material> material{};
-        Mat4x4D                   worldMatrix{ Mat4x4D::Identity() };
-        Maths::Vec4               colorTint{ Maths::Vec4::One() };
+        Engine::AssetHandle<Mesh>     meshHandle{};
+        Engine::AssetHandle<Material> materialHandle{};
+        std::shared_ptr<Mesh>         mesh{};
+        std::shared_ptr<Material>     material{};
+        Mat4x4D                       worldMatrix{ Mat4x4D::Identity() };
+        Maths::Vec4                   colorTint{ Maths::Vec4::One() };
         union
         {
             Maths::Vec4 morphParams{ 0.0f, 0.0f, 0.0f, 0.0f };
             Maths::Vec4 materialParams;
         };
-        uint32_t                  lightChannels{ LightChannel::Default };
-        bool                      isVisible{ true };
-        std::string               name{};
+        uint32_t                      lightChannels{ LightChannel::Default };
+        bool                          isVisible{ true };
+        std::string                   name{};
 
         RenderItem() = default;
+
+        RenderItem(Engine::AssetHandle<Mesh> mh, const Mat4x4D& wm = Mat4x4D::Identity(), bool visible = true, std::string n = {})
+            : meshHandle(mh), materialHandle{}, worldMatrix(wm), colorTint(Maths::Vec4::One()), lightChannels(LightChannel::Default), isVisible(visible), name(std::move(n))
+        {
+        }
+
+        RenderItem(Engine::AssetHandle<Mesh> mh, Engine::AssetHandle<Material> matH, const Mat4x4D& wm = Mat4x4D::Identity(), bool visible = true, std::string n = {})
+            : meshHandle(mh), materialHandle(matH), worldMatrix(wm), colorTint(Maths::Vec4::One()), lightChannels(LightChannel::Default), isVisible(visible), name(std::move(n))
+        {
+        }
+
+        RenderItem(Engine::AssetHandle<Mesh> mh, Engine::AssetHandle<Material> matH, const Mat4x4D& wm, const Maths::Vec4& tint, bool visible = true, std::string n = {})
+            : meshHandle(mh), materialHandle(matH), worldMatrix(wm), colorTint(tint), lightChannels(LightChannel::Default), isVisible(visible), name(std::move(n))
+        {
+        }
 
         RenderItem(std::shared_ptr<Mesh> m, const Mat4x4D& wm = Mat4x4D::Identity(), bool visible = true, std::string n = {})
             : mesh(std::move(m)), material(nullptr), worldMatrix(wm), colorTint(Maths::Vec4::One()), lightChannels(LightChannel::Default), isVisible(visible), name(std::move(n))
@@ -65,32 +84,64 @@ namespace Sandbox3D::Renderer
         {
         }
 
+        [[nodiscard]] const Mesh* ResolveMesh() const noexcept
+        {
+            if (meshHandle.IsValid())
+            {
+                if (const Mesh* resolved = Engine::Assets::TryGet(meshHandle))
+                {
+                    return resolved;
+                }
+            }
+            return mesh.get();
+        }
+
+        [[nodiscard]] const Material* ResolveMaterial() const noexcept
+        {
+            if (materialHandle.IsValid())
+            {
+                if (const Material* resolved = Engine::Assets::TryGet(materialHandle))
+                {
+                    return resolved;
+                }
+            }
+            return material.get();
+        }
+
+        [[nodiscard]] bool HasMesh() const noexcept
+        {
+            return ResolveMesh() != nullptr;
+        }
+
         [[nodiscard]] BoundingBox GetWorldBoundingBox() const noexcept
         {
-            if (!mesh)
+            const Mesh* resolvedMesh = ResolveMesh();
+            if (!resolvedMesh)
             {
                 return BoundingBox();
             }
             // Transform local bounding box by 32-bit cast of world matrix
-            return mesh->GetBoundingBox().Transformed(Maths::Mat4x4(worldMatrix));
+            return resolvedMesh->GetBoundingBox().Transformed(Maths::Mat4x4(worldMatrix));
         }
 
         [[nodiscard]] Maths::BoundingBoxD GetWorldBoundingBoxD() const noexcept
         {
-            if (!mesh)
+            const Mesh* resolvedMesh = ResolveMesh();
+            if (!resolvedMesh)
             {
                 return Maths::BoundingBoxD();
             }
-            return Maths::BoundingBoxD(mesh->GetBoundingBox()).Transformed(worldMatrix);
+            return Maths::BoundingBoxD(resolvedMesh->GetBoundingBox()).Transformed(worldMatrix);
         }
 
         [[nodiscard]] Maths::BoundingSphereD GetWorldBoundingSphereD() const noexcept
         {
-            if (!mesh)
+            const Mesh* resolvedMesh = ResolveMesh();
+            if (!resolvedMesh)
             {
                 return Maths::BoundingSphereD();
             }
-            return Maths::BoundingSphereD(mesh->GetBoundingSphere()).Transformed(worldMatrix);
+            return Maths::BoundingSphereD(resolvedMesh->GetBoundingSphere()).Transformed(worldMatrix);
         }
     };
 }

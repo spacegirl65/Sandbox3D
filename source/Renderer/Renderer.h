@@ -121,12 +121,23 @@ namespace Sandbox3D::Renderer
         void SetShowGizmo(bool show) noexcept { m_showGizmo = show; }
 
         // Editor selection silhouette highlight
+        void SetSelectionHighlight(Engine::AssetHandle<Mesh> meshHandle, const Maths::Mat4x4D& worldMatrix) noexcept
+        {
+            m_selectionMeshHandle  = meshHandle;
+            m_selectionMesh.reset();
+            m_selectionWorldMatrix = worldMatrix;
+        }
         void SetSelectionHighlight(std::shared_ptr<Mesh> mesh, const Maths::Mat4x4D& worldMatrix) noexcept
         {
+            m_selectionMeshHandle  = Engine::AssetHandle<Mesh>::Invalid();
             m_selectionMesh        = std::move(mesh);
             m_selectionWorldMatrix = worldMatrix;
         }
-        void ClearSelectionHighlight() noexcept { m_selectionMesh.reset(); }
+        void ClearSelectionHighlight() noexcept
+        {
+            m_selectionMeshHandle = Engine::AssetHandle<Mesh>::Invalid();
+            m_selectionMesh.reset();
+        }
 
         // Diagnostic text overlay management
         void SetShowOverlay(bool show) noexcept
@@ -271,6 +282,7 @@ namespace Sandbox3D::Renderer
         ComPtr<ID3D12Resource>                      m_exposureHistory;
         ComPtr<ID3D12Resource>                      m_selectionMaskMsaaTexture;
         ComPtr<ID3D12Resource>                      m_selectionMaskTexture;
+        Engine::AssetHandle<Mesh>                   m_selectionMeshHandle{};
         std::shared_ptr<Mesh>                       m_selectionMesh;
         Maths::Mat4x4D                              m_selectionWorldMatrix{ Maths::Mat4x4D::Identity() };
         ComPtr<ID3D12Resource>                      m_gizmoDepthBuffer;

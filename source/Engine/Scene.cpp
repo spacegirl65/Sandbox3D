@@ -246,6 +246,16 @@ namespace Sandbox3D::Engine
         m_renderItems.push_back(std::move(item));
     }
 
+    void Scene::AddRenderItem(AssetHandle<Renderer::Mesh> meshHandle, const Maths::Mat4x4D& worldMatrix, const std::string& name)
+    {
+        m_renderItems.push_back(Renderer::RenderItem{ meshHandle, worldMatrix, true, name });
+    }
+
+    void Scene::AddRenderItem(AssetHandle<Renderer::Mesh> meshHandle, AssetHandle<Renderer::Material> materialHandle, const Maths::Mat4x4D& worldMatrix, const std::string& name)
+    {
+        m_renderItems.push_back(Renderer::RenderItem{ meshHandle, materialHandle, worldMatrix, true, name });
+    }
+
     void Scene::AddRenderItem(std::shared_ptr<Renderer::Mesh> mesh, const Maths::Mat4x4D& worldMatrix, const std::string& name)
     {
         m_renderItems.push_back(Renderer::RenderItem{ std::move(mesh), worldMatrix, true, name });
@@ -274,7 +284,7 @@ namespace Sandbox3D::Engine
             {
                 for (const auto& item : obj->GetRenderItems())
                 {
-                    if (item.mesh && item.isVisible)
+                    if (item.HasMesh() && item.isVisible)
                     {
                         outItems.push_back(item);
                     }
@@ -284,7 +294,7 @@ namespace Sandbox3D::Engine
 
         for (const auto& item : m_renderItems)
         {
-            if (item.mesh && item.isVisible)
+            if (item.HasMesh() && item.isVisible)
             {
                 outItems.push_back(item);
             }
@@ -384,13 +394,15 @@ namespace Sandbox3D::Engine
 
             if (const auto* body = dynamic_cast<const Body*>(obj.get()))
             {
-                entry.hasBody       = true;
-                entry.mesh          = body->GetMesh();
-                entry.collider      = body->GetCollider();
-                entry.material      = body->GetMaterial();
-                entry.lightChannels = body->GetLightChannels();
-                entry.velocity      = body->GetVelocity();
-                entry.isGrounded    = body->IsGrounded();
+                entry.hasBody        = true;
+                entry.meshHandle     = body->GetMeshHandle();
+                entry.materialHandle = body->GetMaterialHandle();
+                entry.mesh           = body->GetCustomMesh();
+                entry.collider       = body->GetCollider();
+                entry.material       = body->GetCustomMaterial();
+                entry.lightChannels  = body->GetLightChannels();
+                entry.velocity       = body->GetVelocity();
+                entry.isGrounded     = body->IsGrounded();
             }
 
             if (const auto* character = dynamic_cast<const Character*>(obj.get()))
@@ -484,9 +496,30 @@ namespace Sandbox3D::Engine
             {
                 if (auto* body = dynamic_cast<Body*>(entry.object.get()))
                 {
-                    body->SetMesh(entry.mesh);
+                    if (entry.meshHandle.IsValid())
+                    {
+                        body->SetMesh(entry.meshHandle);
+                    }
+                    else
+                    {
+                        body->SetMesh(entry.mesh);
+                    }
+
                     body->SetCollider(entry.collider);
-                    body->SetMaterial(entry.material);
+
+                    if (entry.materialHandle.IsValid())
+                    {
+                        body->SetMaterial(entry.materialHandle);
+                    }
+                    else if (entry.material)
+                    {
+                        body->SetMaterial(entry.material);
+                    }
+                    else
+                    {
+                        body->SetMaterial(AssetHandle<Material>::Invalid());
+                    }
+
                     body->SetLightChannels(entry.lightChannels);
                     body->SetVelocity(entry.velocity);
                     body->SetGrounded(entry.isGrounded);

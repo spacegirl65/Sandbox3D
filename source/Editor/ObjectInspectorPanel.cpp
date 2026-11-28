@@ -2,6 +2,7 @@
 
 #include "ObjectInspectorPanel.h"
 #include "EditorWidgets.h"
+#include "Engine/Assets.h"
 #include "Engine/Base.h"
 #include "Engine/Body.h"
 #include "Engine/Camera.h"
@@ -228,10 +229,20 @@ namespace Sandbox3D::Editor
 
                 InspectorRow("Mesh");
                 ImGui::AlignTextToFramePadding();
-                if (const auto mesh = body.GetMesh())
+                if (const auto* mesh = body.ResolveMesh())
                 {
-                    const char* meshName = mesh->GetName().empty() ? "<Unnamed Mesh>" : mesh->GetName().c_str();
-                    ImGui::TextDisabled("%s", meshName);
+                    const std::string_view assetPath = body.GetMeshHandle().IsValid()
+                        ? Engine::Assets::GetPath(body.GetMeshHandle())
+                        : std::string_view{};
+                    if (!assetPath.empty())
+                    {
+                        ImGui::TextDisabled("%.*s", static_cast<int>(assetPath.size()), assetPath.data());
+                    }
+                    else
+                    {
+                        const char* meshName = mesh->GetName().empty() ? "<Unnamed Mesh>" : mesh->GetName().c_str();
+                        ImGui::TextDisabled("%s", meshName);
+                    }
                 }
                 else
                 {
@@ -240,10 +251,26 @@ namespace Sandbox3D::Editor
 
                 InspectorRow("Material");
                 ImGui::AlignTextToFramePadding();
-                if (const auto material = body.GetMaterial())
+                if (const auto* material = body.ResolveMaterial())
                 {
-                    const char* matName = material->GetName().empty() ? "<Unnamed Material>" : material->GetName().c_str();
-                    ImGui::TextDisabled("%s", matName);
+                    if (!material->GetName().empty())
+                    {
+                        ImGui::TextDisabled("%s", material->GetName().c_str());
+                    }
+                    else
+                    {
+                        const std::string_view matPath = body.GetMaterialHandle().IsValid()
+                            ? Engine::Assets::GetPath(body.GetMaterialHandle())
+                            : std::string_view{};
+                        if (!matPath.empty())
+                        {
+                            ImGui::TextDisabled("%.*s", static_cast<int>(matPath.size()), matPath.data());
+                        }
+                        else
+                        {
+                            ImGui::TextDisabled("<Unnamed Material>");
+                        }
+                    }
                 }
                 else
                 {
@@ -383,7 +410,7 @@ namespace Sandbox3D::Editor
                 ImGui::EndTable();
             }
 
-            if (const auto mesh = body.GetMesh(); mesh && (body.IsBoxCollider() || body.IsSphereCollider()))
+            if (const auto* mesh = body.ResolveMesh(); mesh && (body.IsBoxCollider() || body.IsSphereCollider()))
             {
                 if (ImGui::Button("Fit To Mesh", ImVec2(ImGui::GetContentRegionAvail().x, 0.0f)))
                 {
