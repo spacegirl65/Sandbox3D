@@ -36,7 +36,7 @@ int main(int argc, char* argv[])
 {
     const fs::path rootDir = (argc > 1) ? fs::path(argv[1]) : fs::current_path();
     const fs::path texDir = rootDir / "resources" / "environment" / "terrain" / "textures";
-    const fs::path texconv = rootDir / "texconv.exe";
+    const fs::path texconv = rootDir / "tools" / "texconv.exe";
     const fs::path tempDir = rootDir / "intermediate" / "texture_packing";
 
     std::cout << "========================================================\n";
