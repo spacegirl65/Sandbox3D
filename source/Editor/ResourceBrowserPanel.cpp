@@ -708,6 +708,9 @@ namespace Sandbox3D::Editor
                 const std::filesystem::path resourcesDiskRoot = std::filesystem::current_path() / "resources";
                 const std::filesystem::path shadersDiskRoot   = std::filesystem::current_path() / "source" / "Shaders";
 
+                ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+                if (ImGui::BeginChild("##ResourceTreeScroll", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None))
+                {
                 ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
                 ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImGui::GetStyleColorVec4(ImGuiCol_Header));
                 ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(style.ItemSpacing.x, 4.0f));
@@ -890,6 +893,9 @@ namespace Sandbox3D::Editor
                     context.selectedAssetId = {};
                     m_renamingAssetId       = {};
                 }
+                }
+                ImGui::EndChild();
+                ImGui::PopStyleColor();
 
                 // Execute deferred mutations outside iteration over GetDirectoryEntries()
                 if (!pending.createMaterialDirectory.empty())

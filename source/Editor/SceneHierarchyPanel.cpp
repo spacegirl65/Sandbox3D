@@ -445,77 +445,89 @@ namespace Sandbox3D::Editor
                     }
                 }
 
-                ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
-                ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImGui::GetStyleColorVec4(ImGuiCol_Header));
-                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(style.ItemSpacing.x, 4.0f));
-                ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(style.FramePadding.x, 3.0f));
-                ImGui::PushStyleVar(ImGuiStyleVar_IndentSpacing, 16.0f);
-
-                constexpr ImGuiTreeNodeFlags rootFlags =
-                    ImGuiTreeNodeFlags_DefaultOpen |
-                    ImGuiTreeNodeFlags_SpanAvailWidth;
-
-                const std::string& sceneName = context.scene->GetName();
-                const std::string rootLabel  = std::string("     ") + (sceneName.empty() ? "Scene" : sceneName);
-                const bool rootOpen          = ImGui::TreeNodeEx("##SceneRoot", rootFlags, "%s", rootLabel.c_str());
-
+                ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+                if (ImGui::BeginChild("##HierarchyTreeScroll", ImVec2(0.0f, 0.0f), ImGuiChildFlags_None))
                 {
-                    const float rootMinX    = ImGui::GetItemRectMin().x;
-                    const float rootMinY    = ImGui::GetItemRectMin().y;
-                    const float rootMaxY    = ImGui::GetItemRectMax().y;
-                    const float labelStartX = rootMinX + ImGui::GetTreeNodeToLabelSpacing();
-                    const float iconSize    = ImGui::GetFontSize() * 0.80f;
-                    const ImVec2 iconCenter(labelStartX + iconSize * 0.5f, (rootMinY + rootMaxY) * 0.5f);
-                    DrawSceneObjectIcon(ImGui::GetWindowDrawList(), SceneObjectIcon::Scene, iconCenter, iconSize, PanelIconColour);
-                }
+                    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+                    ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImGui::GetStyleColorVec4(ImGuiCol_Header));
+                    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(style.ItemSpacing.x, 4.0f));
+                    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(style.FramePadding.x, 3.0f));
+                    ImGui::PushStyleVar(ImGuiStyleVar_IndentSpacing, 16.0f);
 
-                if (ImGui::BeginPopupContextItem("##SceneRootContext"))
-                {
-                    if (CompactMenuItem("Create Empty Object"))
-                    {
-                        CreateObject(context, CreateObjectKind::EmptyObject);
-                    }
-                    if (CompactMenuItem("Create Light"))
-                    {
-                        CreateObject(context, CreateObjectKind::Light);
-                    }
-                    if (CompactMenuItem("Create Camera"))
-                    {
-                        CreateObject(context, CreateObjectKind::Camera);
-                    }
-                    ImGui::EndPopup();
-                }
+                    constexpr ImGuiTreeNodeFlags rootFlags =
+                        ImGuiTreeNodeFlags_DefaultOpen |
+                        ImGuiTreeNodeFlags_SpanAvailWidth;
 
-                if (rootOpen)
-                {
-                    const std::string_view filterView(m_filter.data());
-                    bool anyDisplayed = false;
+                    const std::string& sceneName = context.scene->GetName();
+                    const std::string rootLabel  = std::string("     ") + (sceneName.empty() ? "Scene" : sceneName);
+                    const bool rootOpen          = ImGui::TreeNodeEx("##SceneRoot", rootFlags, "%s", rootLabel.c_str());
 
-                    for (const auto& obj : context.scene->GetObjects())
                     {
-                        if (!obj || obj->GetParent() != nullptr)
+                        const float rootMinX    = ImGui::GetItemRectMin().x;
+                        const float rootMinY    = ImGui::GetItemRectMin().y;
+                        const float rootMaxY    = ImGui::GetItemRectMax().y;
+                        const float labelStartX = rootMinX + ImGui::GetTreeNodeToLabelSpacing();
+                        const float iconSize    = ImGui::GetFontSize() * 0.80f;
+                        const ImVec2 iconCenter(labelStartX + iconSize * 0.5f, (rootMinY + rootMaxY) * 0.5f);
+                        DrawSceneObjectIcon(ImGui::GetWindowDrawList(), SceneObjectIcon::Scene, iconCenter, iconSize, PanelIconColour);
+                    }
+
+                    if (ImGui::BeginPopupContextItem("##SceneRootContext"))
+                    {
+                        if (CompactMenuItem("Create Empty Object"))
                         {
-                            continue;
+                            CreateObject(context, CreateObjectKind::EmptyObject);
                         }
-                        if (!MatchesHierarchyFilterRecursive(*obj, filterView))
+                        if (CompactMenuItem("Create Light"))
                         {
-                            continue;
+                            CreateObject(context, CreateObjectKind::Light);
+                        }
+                        if (CompactMenuItem("Create Camera"))
+                        {
+                            CreateObject(context, CreateObjectKind::Camera);
+                        }
+                        ImGui::EndPopup();
+                    }
+
+                    if (rootOpen)
+                    {
+                        const std::string_view filterView(m_filter.data());
+                        bool anyDisplayed = false;
+
+                        for (const auto& obj : context.scene->GetObjects())
+                        {
+                            if (!obj || obj->GetParent() != nullptr)
+                            {
+                                continue;
+                            }
+                            if (!MatchesHierarchyFilterRecursive(*obj, filterView))
+                            {
+                                continue;
+                            }
+
+                            anyDisplayed = true;
+                            DrawNode(context, obj, filterView, italicFont, pendingDeleteId);
                         }
 
-                        anyDisplayed = true;
-                        DrawNode(context, obj, filterView, italicFont, pendingDeleteId);
+                        if (!anyDisplayed && !filterView.empty())
+                        {
+                            ImGui::TextDisabled("No matching objects.");
+                        }
+
+                        ImGui::TreePop();
                     }
 
-                    if (!anyDisplayed && !filterView.empty())
+                    ImGui::PopStyleVar(3);
+                    ImGui::PopStyleColor(2);
+
+                    if (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsAnyItemHovered())
                     {
-                        ImGui::TextDisabled("No matching objects.");
+                        context.selectedObjectId = 0;
+                        m_renamingObjectId = 0;
                     }
-
-                    ImGui::TreePop();
                 }
-
-                ImGui::PopStyleVar(3);
-                ImGui::PopStyleColor(2);
+                ImGui::EndChild();
+                ImGui::PopStyleColor();
 
                 if (pendingDeleteId != 0)
                 {
@@ -528,12 +540,6 @@ namespace Sandbox3D::Editor
                     {
                         ResetTransientState();
                     }
-                }
-
-                if (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsAnyItemHovered())
-                {
-                    context.selectedObjectId = 0;
-                    m_renamingObjectId = 0;
                 }
             }
         }
