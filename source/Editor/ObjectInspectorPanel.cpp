@@ -11,8 +11,10 @@
 #include "Engine/LightChannel.h"
 #include "Engine/Scene.h"
 #include "Engine/Terrain/TerrainCollider.h"
+#include "Engine/Terrain/TerrainObject.h"
 #include "Renderer/Material.h"
 #include "Renderer/Mesh.h"
+#include "Renderer/Texture.h"
 
 #include <imgui.h>
 
@@ -21,7 +23,10 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <format>
 #include <string>
+#include <vector>
 
 namespace Sandbox3D::Editor
 {
@@ -196,12 +201,407 @@ namespace Sandbox3D::Editor
             return changed;
         }
 
+        [[nodiscard]] std::string ResolveEntryDisplayPath(const Engine::AssetDirectoryEntry& entry)
+        {
+            if (entry.isProcedural || entry.diskPath.empty())
+            {
+                return entry.canonicalPath;
+            }
+
+            std::error_code ec;
+            const std::filesystem::path cwd = std::filesystem::current_path(ec);
+            if (!ec)
+            {
+                if (entry.canonicalPath.starts_with("shaders/"))
+                {
+                    const std::filesystem::path rel = std::filesystem::relative(entry.diskPath, cwd / "source" / "Shaders", ec);
+                    if (!ec && !rel.empty())
+                    {
+                        return std::format("shaders/{}", rel.generic_string());
+                    }
+                }
+                else
+                {
+                    const std::filesystem::path rel = std::filesystem::relative(entry.diskPath, cwd / "resources", ec);
+                    if (!ec && !rel.empty())
+                    {
+                        return rel.generic_string();
+                    }
+                }
+            }
+            return entry.canonicalPath;
+        }
+
+        [[nodiscard]] const char* ResolveAssetCategoryName(Engine::ArchiveCategory category) noexcept
+        {
+            switch (category)
+            {
+            case Engine::ArchiveCategory::Shaders:   return "Shader";
+            case Engine::ArchiveCategory::Materials: return "Material";
+            case Engine::ArchiveCategory::Meshes:    return "Mesh";
+            case Engine::ArchiveCategory::Textures:  return "Texture";
+            case Engine::ArchiveCategory::Terrain:   return "Terrain";
+            case Engine::ArchiveCategory::Physics:   return "Physics";
+            case Engine::ArchiveCategory::Audio:     return "Audio";
+            case Engine::ArchiveCategory::Fonts:     return "Font";
+            case Engine::ArchiveCategory::Interface: return "Interface";
+            case Engine::ArchiveCategory::Scenes:    return "Scene";
+            case Engine::ArchiveCategory::Unknown:
+            default:                                 return "File";
+            }
+        }
+
+        [[nodiscard]] std::string FormatByteSize(uint64_t bytes)
+        {
+            constexpr double oneKiB = 1024.0;
+            constexpr double oneMiB = 1024.0 * 1024.0;
+            if (bytes >= static_cast<uint64_t>(oneMiB))
+            {
+                return std::format("{:.2f} MiB", static_cast<double>(bytes) / oneMiB);
+            }
+            if (bytes >= static_cast<uint64_t>(oneKiB))
+            {
+                return std::format("{:.1f} KiB", static_cast<double>(bytes) / oneKiB);
+            }
+            return std::format("{} B", bytes);
+        }
+
+        // Renders a searchable asset combo box + drag-and-drop target for a given ArchiveCategory.
+        // Returns true if a new asset selection was chosen (outSelectedId = Invalid when "None" is picked).
+        bool DrawAssetSlotPicker(
+            const char* id,
+            Engine::ArchiveCategory category,
+            const char* dragPayloadType,
+            Engine::AssetId currentId,
+            std::string_view fallbackPreview,
+            bool allowNone,
+            ImFont* italicFont,
+            Engine::AssetId& outSelectedId)
+        {
+            const auto allEntries = Engine::Assets::GetDirectoryEntries();
+
+            std::vector<const Engine::AssetDirectoryEntry*> matchingEntries;
+            std::vector<std::string> optionLabels;
+            matchingEntries.reserve(allEntries.size());
+            optionLabels.reserve(allEntries.size() + (allowNone ? 1u : 0u));
+
+            if (allowNone)
+            {
+                optionLabels.emplace_back("None");
+            }
+
+            std::string previewLabel;
+            for (const auto& entry : allEntries)
+            {
+                if (entry.category != category)
+                {
+                    continue;
+                }
+                matchingEntries.push_back(&entry);
+                std::string label = ResolveEntryDisplayPath(entry);
+                if (entry.id == currentId)
+                {
+                    previewLabel = label;
+                }
+                optionLabels.push_back(std::move(label));
+            }
+
+            if (previewLabel.empty())
+            {
+                if (!fallbackPreview.empty())
+                {
+                    previewLabel = std::string(fallbackPreview);
+                }
+                else
+                {
+                    previewLabel = "None";
+                }
+            }
+
+            std::vector<SearchableOption> comboOptions;
+            comboOptions.reserve(optionLabels.size());
+            for (size_t i = 0; i < optionLabels.size(); ++i)
+            {
+                bool isSelected = false;
+                if (allowNone && i == 0)
+                {
+                    isSelected = !currentId.IsValid();
+                }
+                else
+                {
+                    const size_t entryIdx = allowNone ? (i - 1) : i;
+                    isSelected = (entryIdx < matchingEntries.size() && matchingEntries[entryIdx]->id == currentId);
+                }
+                comboOptions.push_back(SearchableOption{ optionLabels[i].c_str(), isSelected });
+            }
+
+            constexpr int maxVisiblePickerRows = 6;
+            const int picked = DrawSearchableCombo(id, previewLabel.c_str(), comboOptions, maxVisiblePickerRows, italicFont);
+
+            bool changed = false;
+            if (picked >= 0)
+            {
+                if (allowNone && picked == 0)
+                {
+                    if (currentId.IsValid())
+                    {
+                        outSelectedId = Engine::AssetId{};
+                        changed       = true;
+                    }
+                }
+                else
+                {
+                    const size_t entryIdx = allowNone ? static_cast<size_t>(picked - 1) : static_cast<size_t>(picked);
+                    if (entryIdx < matchingEntries.size() && matchingEntries[entryIdx]->id != currentId)
+                    {
+                        outSelectedId = matchingEntries[entryIdx]->id;
+                        changed       = true;
+                    }
+                }
+            }
+
+            if (dragPayloadType && ImGui::BeginDragDropTarget())
+            {
+                if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(dragPayloadType))
+                {
+                    if (payload->DataSize == sizeof(uint64_t))
+                    {
+                        uint64_t rawDroppedId = 0;
+                        std::memcpy(&rawDroppedId, payload->Data, sizeof(rawDroppedId));
+                        const Engine::AssetId droppedId(rawDroppedId);
+                        if (droppedId.IsValid() && droppedId != currentId)
+                        {
+                            outSelectedId = droppedId;
+                            changed       = true;
+                        }
+                    }
+                }
+                ImGui::EndDragDropTarget();
+            }
+
+            return changed;
+        }
+
+        struct MaterialEditResult
+        {
+            bool modifiedContinuous{ false };
+            bool modifiedImmediate{ false };
+        };
+
+        MaterialEditResult DrawMaterialPropertiesTable(
+            const char* tableId,
+            Renderer::Material& material,
+            ImFont* italicFont)
+        {
+            MaterialEditResult result{};
+            if (!BeginInspectorTable(tableId))
+            {
+                return result;
+            }
+
+            // Surface shader selection
+            InspectorRow("Shader");
+            const std::string& currentShader = material.GetShaderName();
+            const std::array<SearchableOption, 2> shaderOptions =
+            {{
+                { "Standard", currentShader == "Standard" && !material.IsUnlit() },
+                { "Unlit",    material.IsUnlit() }
+            }};
+            const char* shaderPreview = material.IsUnlit() ? "Unlit" : (currentShader.empty() ? "Standard" : currentShader.c_str());
+            const int pickedShader = DrawSearchableCombo("##MatShader", shaderPreview, shaderOptions, 4, italicFont);
+            if (pickedShader == 0 && (material.IsUnlit() || currentShader != "Standard"))
+            {
+                material.SetUnlit(false);
+                material.SetShaderName("Standard");
+                result.modifiedImmediate = true;
+            }
+            else if (pickedShader == 1 && !material.IsUnlit())
+            {
+                material.SetUnlit(true);
+                material.SetShaderName("Unlit");
+                result.modifiedImmediate = true;
+            }
+
+            // Albedo RGBA colour picker
+            InspectorRow("Albedo");
+            const Maths::Vec4 currentAlbedo = material.GetAlbedo();
+            float albedo[4] = { currentAlbedo.x, currentAlbedo.y, currentAlbedo.z, currentAlbedo.w };
+            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+            if (ImGui::ColorEdit4("##MatAlbedo", albedo))
+            {
+                material.SetAlbedo(
+                    std::clamp(albedo[0], 0.0f, 1.0f),
+                    std::clamp(albedo[1], 0.0f, 1.0f),
+                    std::clamp(albedo[2], 0.0f, 1.0f),
+                    std::clamp(albedo[3], 0.0f, 1.0f)
+                );
+                result.modifiedContinuous = true;
+            }
+
+            // PBR scalar parameters
+            InspectorRow("Roughness");
+            float roughness = material.GetRoughness();
+            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+            if (ImGui::DragFloat("##MatRoughness", &roughness, 0.005f, 0.0f, 1.0f, FormatUpTo3Decimals(roughness)))
+            {
+                material.SetRoughness(std::clamp(roughness, 0.0f, 1.0f));
+                result.modifiedContinuous = true;
+            }
+
+            InspectorRow("Metallic");
+            float metallic = material.GetMetallic();
+            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+            if (ImGui::DragFloat("##MatMetallic", &metallic, 0.005f, 0.0f, 1.0f, FormatUpTo3Decimals(metallic)))
+            {
+                material.SetMetallic(std::clamp(metallic, 0.0f, 1.0f));
+                result.modifiedContinuous = true;
+            }
+
+            InspectorRow("Specular");
+            float specular = material.GetSpecular();
+            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+            if (ImGui::DragFloat("##MatSpecular", &specular, 0.005f, 0.0f, 1.0f, FormatUpTo3Decimals(specular)))
+            {
+                material.SetSpecular(std::clamp(specular, 0.0f, 1.0f));
+                result.modifiedContinuous = true;
+            }
+
+            InspectorRow("Emissive");
+            const Maths::Vec3 currentEmissive = material.GetEmissive();
+            float emissive[3] = { currentEmissive.x, currentEmissive.y, currentEmissive.z };
+            if (DragFloatsFormatted("##MatEmissive", emissive, 3, 0.02f, 0.0f, 100.0f))
+            {
+                material.SetEmissive(
+                    std::max(0.0f, emissive[0]),
+                    std::max(0.0f, emissive[1]),
+                    std::max(0.0f, emissive[2])
+                );
+                result.modifiedContinuous = true;
+            }
+
+            InspectorRow("Light Channels");
+            uint32_t lightChannels = material.GetLightChannels();
+            if (DrawLightChannelCombo("##MatLightChannels", lightChannels, italicFont))
+            {
+                material.SetLightChannels(lightChannels);
+                result.modifiedImmediate = true;
+            }
+
+            InspectorRow("Flags");
+            {
+                bool wireframe   = material.IsWireframe();
+                bool transparent = material.IsTransparent();
+                bool unlit       = material.IsUnlit();
+
+                if (ImGui::Checkbox("Wireframe##MatFlag", &wireframe))
+                {
+                    material.SetWireframe(wireframe);
+                    result.modifiedImmediate = true;
+                }
+                ImGui::SameLine();
+                if (ImGui::Checkbox("Transparent##MatFlag", &transparent))
+                {
+                    material.SetTransparent(transparent);
+                    result.modifiedImmediate = true;
+                }
+                ImGui::SameLine();
+                if (ImGui::Checkbox("Unlit##MatFlag", &unlit))
+                {
+                    material.SetUnlit(unlit);
+                    if (!unlit && material.GetShaderName() == "Unlit")
+                    {
+                        material.SetShaderName("Standard");
+                    }
+                    result.modifiedImmediate = true;
+                }
+            }
+
+            // Texture map slots (combo + drag-and-drop targets accepting S3D_ASSET_TEXTURE)
+            auto drawTextureSlot = [&](const char* rowLabel,
+                                       const char* comboId,
+                                       Engine::AssetId currentTexId,
+                                       const std::string& currentTexPath,
+                                       auto setPathFn,
+                                       auto setIdFn,
+                                       auto setHandleFn)
+            {
+                InspectorRow(rowLabel);
+                Engine::AssetId pickedTexId{};
+                if (DrawAssetSlotPicker(
+                        comboId,
+                        Engine::ArchiveCategory::Textures,
+                        AssetDragPayloadTexture,
+                        currentTexId,
+                        currentTexPath,
+                        /* allowNone = */ true,
+                        italicFont,
+                        pickedTexId))
+                {
+                    if (!pickedTexId.IsValid())
+                    {
+                        setPathFn(std::string_view{});
+                        setIdFn(Engine::AssetId{});
+                        setHandleFn(Engine::AssetHandle<Renderer::Texture>::Invalid());
+                    }
+                    else
+                    {
+                        if (const auto* texEntry = Engine::Assets::FindDirectoryEntry(pickedTexId))
+                        {
+                            setPathFn(texEntry->canonicalPath);
+                        }
+                        else
+                        {
+                            setPathFn(std::string_view{});
+                            setIdFn(pickedTexId);
+                        }
+                        setHandleFn(Engine::Assets::LoadById<Renderer::Texture>(pickedTexId));
+                    }
+                    result.modifiedImmediate = true;
+                }
+            };
+
+            drawTextureSlot(
+                "Albedo Texture",
+                "##MatAlbedoTex",
+                material.GetAlbedoTextureId(),
+                material.GetAlbedoTexturePath(),
+                [&](std::string_view p) { material.SetAlbedoTexturePath(p); },
+                [&](Engine::AssetId id) { material.SetAlbedoTextureId(id); },
+                [&](Engine::AssetHandle<Renderer::Texture> h) { material.SetAlbedoTexture(h); }
+            );
+
+            drawTextureSlot(
+                "Normal Texture",
+                "##MatNormalTex",
+                material.GetNormalTextureId(),
+                material.GetNormalTexturePath(),
+                [&](std::string_view p) { material.SetNormalTexturePath(p); },
+                [&](Engine::AssetId id) { material.SetNormalTextureId(id); },
+                [&](Engine::AssetHandle<Renderer::Texture> h) { material.SetNormalTexture(h); }
+            );
+
+            drawTextureSlot(
+                "Roughness Texture",
+                "##MatRoughnessTex",
+                material.GetRoughnessTextureId(),
+                material.GetRoughnessTexturePath(),
+                [&](std::string_view p) { material.SetRoughnessTexturePath(p); },
+                [&](Engine::AssetId id) { material.SetRoughnessTextureId(id); },
+                [&](Engine::AssetHandle<Renderer::Texture> h) { material.SetRoughnessTexture(h); }
+            );
+
+            ImGui::EndTable();
+            return result;
+        }
+
         void DrawBodySection(Engine::Body& body, ImFont* italicFont)
         {
             if (!ImGui::CollapsingHeader("Body", ImGuiTreeNodeFlags_DefaultOpen))
             {
                 return;
             }
+
+            const bool isTerrainBody = (dynamic_cast<const Engine::Terrain::TerrainObject*>(&body) != nullptr);
 
             if (BeginInspectorTable("##BodyTable"))
             {
@@ -228,53 +628,90 @@ namespace Sandbox3D::Editor
                 }
 
                 InspectorRow("Mesh");
-                ImGui::AlignTextToFramePadding();
-                if (const auto* mesh = body.ResolveMesh())
+                if (isTerrainBody || !Engine::Assets::IsInitialised())
                 {
-                    const std::string_view assetPath = body.GetMeshHandle().IsValid()
-                        ? Engine::Assets::GetPath(body.GetMeshHandle())
-                        : std::string_view{};
-                    if (!assetPath.empty())
+                    ImGui::AlignTextToFramePadding();
+                    if (const auto* mesh = body.ResolveMesh())
                     {
-                        ImGui::TextDisabled("%.*s", static_cast<int>(assetPath.size()), assetPath.data());
+                        const char* meshName = mesh->GetName().empty() ? "<Terrain Mesh>" : mesh->GetName().c_str();
+                        ImGui::TextDisabled("%s", meshName);
                     }
                     else
                     {
-                        const char* meshName = mesh->GetName().empty() ? "<Unnamed Mesh>" : mesh->GetName().c_str();
-                        ImGui::TextDisabled("%s", meshName);
+                        ImGui::TextDisabled("None");
                     }
                 }
                 else
                 {
-                    ImGui::TextDisabled("None");
-                }
-
-                InspectorRow("Material");
-                ImGui::AlignTextToFramePadding();
-                if (const auto* material = body.ResolveMaterial())
-                {
-                    if (!material->GetName().empty())
+                    const Engine::AssetId currentMeshId = body.GetMeshHandle().IsValid()
+                        ? Engine::Assets::GetId(body.GetMeshHandle())
+                        : Engine::AssetId{};
+                    std::string_view fallbackMeshName{};
+                    if (const auto* resolvedMesh = body.ResolveMesh(); resolvedMesh && !currentMeshId.IsValid())
                     {
-                        ImGui::TextDisabled("%s", material->GetName().c_str());
+                        fallbackMeshName = resolvedMesh->GetName();
                     }
-                    else
+
+                    Engine::AssetId selectedMeshId{};
+                    if (DrawAssetSlotPicker(
+                            "##BodyMeshPicker",
+                            Engine::ArchiveCategory::Meshes,
+                            AssetDragPayloadMesh,
+                            currentMeshId,
+                            fallbackMeshName,
+                            /* allowNone = */ true,
+                            italicFont,
+                            selectedMeshId))
                     {
-                        const std::string_view matPath = body.GetMaterialHandle().IsValid()
-                            ? Engine::Assets::GetPath(body.GetMaterialHandle())
-                            : std::string_view{};
-                        if (!matPath.empty())
+                        if (!selectedMeshId.IsValid())
                         {
-                            ImGui::TextDisabled("%.*s", static_cast<int>(matPath.size()), matPath.data());
+                            body.SetMesh(Engine::AssetHandle<Renderer::Mesh>::Invalid());
                         }
                         else
                         {
-                            ImGui::TextDisabled("<Unnamed Material>");
+                            body.SetMesh(Engine::Assets::LoadById<Renderer::Mesh>(selectedMeshId));
                         }
+                    }
+                }
+
+                InspectorRow("Material");
+                if (isTerrainBody || !Engine::Assets::IsInitialised())
+                {
+                    ImGui::AlignTextToFramePadding();
+                    if (const auto* material = body.ResolveMaterial())
+                    {
+                        const char* matName = material->GetName().empty() ? "<Terrain Material>" : material->GetName().c_str();
+                        ImGui::TextDisabled("%s", matName);
+                    }
+                    else
+                    {
+                        ImGui::TextDisabled("None");
                     }
                 }
                 else
                 {
-                    ImGui::TextDisabled("None");
+                    const Engine::AssetId currentMatId = body.GetMaterialHandle().IsValid()
+                        ? Engine::Assets::GetId(body.GetMaterialHandle())
+                        : Engine::AssetId{};
+                    std::string_view fallbackMatName{};
+                    if (const auto* resolvedMat = body.ResolveMaterial(); resolvedMat && !currentMatId.IsValid())
+                    {
+                        fallbackMatName = resolvedMat->GetName();
+                    }
+
+                    Engine::AssetId selectedMatId{};
+                    if (DrawAssetSlotPicker(
+                            "##BodyMaterialPicker",
+                            Engine::ArchiveCategory::Materials,
+                            AssetDragPayloadMaterial,
+                            currentMatId,
+                            fallbackMatName,
+                            /* allowNone = */ false,
+                            italicFont,
+                            selectedMatId))
+                    {
+                        body.SetMaterial(Engine::Assets::LoadById<Renderer::Material>(selectedMatId));
+                    }
                 }
 
                 ImGui::EndTable();
@@ -685,6 +1122,21 @@ namespace Sandbox3D::Editor
         }
     }
 
+    void ObjectInspectorPanel::FlushDirtyMaterial(Engine::AssetHandle<Renderer::Material> activeHandle)
+    {
+        if (!m_dirtyMaterialHandle.IsValid())
+        {
+            return;
+        }
+
+        // Flush immediately if the user switched away from the dirty material, or once active widget editing ends
+        if (m_dirtyMaterialHandle != activeHandle || !ImGui::IsAnyItemActive())
+        {
+            (void)Engine::Assets::SaveMaterial(m_dirtyMaterialHandle);
+            m_dirtyMaterialHandle = Engine::AssetHandle<Renderer::Material>::Invalid();
+        }
+    }
+
     void ObjectInspectorPanel::Draw(EditorContext& context, bool& isOpen, ImFont* italicFont)
     {
         if (ImGui::Begin(ObjectInspectorWindowLabel, &isOpen))
@@ -695,9 +1147,176 @@ namespace Sandbox3D::Editor
                 selected = context.scene->FindObject(context.selectedObjectId);
             }
 
-            if (!selected)
+            const Engine::AssetDirectoryEntry* selectedAsset = (!selected && context.selectedAssetId.IsValid() && Engine::Assets::IsInitialised())
+                ? Engine::Assets::FindDirectoryEntry(context.selectedAssetId)
+                : nullptr;
+
+            Engine::AssetHandle<Renderer::Material> inspectedMaterialHandle{};
+
+            if (!selected && !selectedAsset)
             {
-                ImGui::TextDisabled("Select an object in the hierarchy to inspect its properties.");
+                FlushDirtyMaterial();
+                ImGui::TextDisabled("Select an object in the hierarchy or a resource to inspect its properties.");
+            }
+            else if (selectedAsset)
+            {
+                const ImGuiStyle& style = ImGui::GetStyle();
+                ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(style.FramePadding.x, 2.0f));
+                ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(style.ItemSpacing.x, 5.0f));
+                ImGui::PushID(static_cast<int>(selectedAsset->id.Value() & 0x7FFFFFFFull));
+
+                const float iconSize   = ImGui::GetFontSize() * 0.85f;
+                const float rowHeight  = ImGui::GetFrameHeight();
+                const ImVec2 cursorPos = ImGui::GetCursorScreenPos();
+                const ImVec2 iconCenter(cursorPos.x + iconSize * 0.5f, cursorPos.y + rowHeight * 0.5f);
+                DrawAssetItemIcon(
+                    ImGui::GetWindowDrawList(),
+                    ResolveAssetItemIcon(selectedAsset->category),
+                    iconCenter,
+                    iconSize,
+                    PanelIconColour
+                );
+                ImGui::Dummy(ImVec2(iconSize, rowHeight));
+                ImGui::SameLine();
+
+                const std::string displayPath = ResolveEntryDisplayPath(*selectedAsset);
+
+                if (selectedAsset->category == Engine::ArchiveCategory::Materials)
+                {
+                    inspectedMaterialHandle = Engine::Assets::Load<Renderer::Material>(selectedAsset->canonicalPath);
+                    FlushDirtyMaterial(inspectedMaterialHandle);
+
+                    if (Renderer::Material* material = Engine::Assets::TryGet(inspectedMaterialHandle))
+                    {
+                        std::array<char, 128> matNameBuffer{};
+                        const std::string& currentMatName = material->GetName();
+                        const size_t copyLen = std::min(currentMatName.size(), matNameBuffer.size() - 1);
+                        std::memcpy(matNameBuffer.data(), currentMatName.data(), copyLen);
+
+                        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+                        if (ImGui::InputText("##MaterialAssetName", matNameBuffer.data(), matNameBuffer.size()) && matNameBuffer[0] != '\0')
+                        {
+                            material->SetName(matNameBuffer.data());
+                            m_dirtyMaterialHandle = inspectedMaterialHandle;
+                        }
+
+                        ImGui::TextDisabled("Type: Material  |  %s", displayPath.c_str());
+                        ImGui::Separator();
+
+                        if (ImGui::CollapsingHeader("Material", ImGuiTreeNodeFlags_DefaultOpen))
+                        {
+                            const MaterialEditResult edit = DrawMaterialPropertiesTable("##AssetMaterialTable", *material, italicFont);
+                            if (edit.modifiedImmediate)
+                            {
+                                (void)Engine::Assets::SaveMaterial(inspectedMaterialHandle);
+                                if (m_dirtyMaterialHandle == inspectedMaterialHandle)
+                                {
+                                    m_dirtyMaterialHandle = Engine::AssetHandle<Renderer::Material>::Invalid();
+                                }
+                            }
+                            else if (edit.modifiedContinuous)
+                            {
+                                m_dirtyMaterialHandle = inspectedMaterialHandle;
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    FlushDirtyMaterial();
+
+                    const std::string headerTitle = !selectedAsset->diskPath.empty()
+                        ? selectedAsset->diskPath.filename().string()
+                        : displayPath;
+                    ImGui::AlignTextToFramePadding();
+                    ImGui::TextUnformatted(headerTitle.c_str());
+
+                    const char* categoryName = ResolveAssetCategoryName(selectedAsset->category);
+                    if (selectedAsset->isProcedural)
+                    {
+                        ImGui::TextDisabled("Type: %s  |  %s", categoryName, displayPath.c_str());
+                    }
+                    else
+                    {
+                        const std::string formattedSize = FormatByteSize(selectedAsset->byteSize);
+                        ImGui::TextDisabled("Type: %s  |  %s  |  %s", categoryName, formattedSize.c_str(), displayPath.c_str());
+                    }
+                    ImGui::Separator();
+
+                    if (selectedAsset->category == Engine::ArchiveCategory::Meshes)
+                    {
+                        if (ImGui::CollapsingHeader("Mesh", ImGuiTreeNodeFlags_DefaultOpen))
+                        {
+                            auto meshHandle = Engine::Assets::FindLoaded<Renderer::Mesh>(selectedAsset->id);
+                            if (!meshHandle.IsValid())
+                            {
+                                if (ImGui::Button("Load Mesh Info", ImVec2(ImGui::GetContentRegionAvail().x, 0.0f)))
+                                {
+                                    meshHandle = Engine::Assets::Load<Renderer::Mesh>(selectedAsset->canonicalPath);
+                                }
+                            }
+
+                            if (const Renderer::Mesh* mesh = Engine::Assets::TryGet(meshHandle))
+                            {
+                                if (BeginInspectorTable("##AssetMeshStatsTable"))
+                                {
+                                    InspectorRow("Vertices");
+                                    ImGui::AlignTextToFramePadding();
+                                    ImGui::TextDisabled("%zu", mesh->GetVertexCount());
+
+                                    InspectorRow("Triangles");
+                                    ImGui::AlignTextToFramePadding();
+                                    ImGui::TextDisabled("%zu", mesh->GetTriangleCount());
+
+                                    InspectorRow("Clusters");
+                                    ImGui::AlignTextToFramePadding();
+                                    ImGui::TextDisabled("%zu", mesh->GetClusters().size());
+
+                                    const Maths::Vec3 extents = mesh->GetBoundingBox().GetSize();
+                                    InspectorRow("Dimensions");
+                                    ImGui::AlignTextToFramePadding();
+                                    ImGui::TextDisabled("%.2f x %.2f x %.2f m", extents.x, extents.y, extents.z);
+
+                                    ImGui::EndTable();
+                                }
+                            }
+                        }
+                    }
+                    else if (selectedAsset->category == Engine::ArchiveCategory::Textures)
+                    {
+                        if (ImGui::CollapsingHeader("Texture", ImGuiTreeNodeFlags_DefaultOpen))
+                        {
+                            const auto texHandle = Engine::Assets::FindLoaded<Renderer::Texture>(selectedAsset->id);
+                            if (const Renderer::Texture* tex = Engine::Assets::TryGet(texHandle))
+                            {
+                                if (BeginInspectorTable("##AssetTextureStatsTable"))
+                                {
+                                    InspectorRow("Resolution");
+                                    ImGui::AlignTextToFramePadding();
+                                    ImGui::TextDisabled("%u x %u", tex->GetWidth(), tex->GetHeight());
+
+                                    InspectorRow("Mip Levels");
+                                    ImGui::AlignTextToFramePadding();
+                                    ImGui::TextDisabled("%u", static_cast<unsigned int>(tex->GetMipLevels()));
+
+                                    InspectorRow("Dimension");
+                                    ImGui::AlignTextToFramePadding();
+                                    ImGui::TextDisabled("%s", tex->IsCubemap() ? "Cube Map" : "2D Texture");
+
+                                    ImGui::EndTable();
+                                }
+                            }
+                            else
+                            {
+                                ImGui::TextDisabled("Not currently resident in GPU memory.");
+                            }
+                        }
+                    }
+                }
+
+                FlushDirtyMaterial(inspectedMaterialHandle);
+                ImGui::PopID();
+                ImGui::PopStyleVar(2);
             }
             else
             {
@@ -841,6 +1460,7 @@ namespace Sandbox3D::Editor
                     DrawLightSection(*light, italicFont);
                 }
 
+                FlushDirtyMaterial();
                 ImGui::PopID();
                 ImGui::PopStyleVar(2);
             }
