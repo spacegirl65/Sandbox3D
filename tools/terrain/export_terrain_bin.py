@@ -8,7 +8,7 @@ import os
 import struct
 import numpy as np
 
-def export_dtm_to_mesh(tiles_dir=".", output_path="terrain_15km.mesh", step=15):
+def export_dtm_to_terrain(tiles_dir=".", output_path="terrain_15km.trn", step=15):
     try:
         import tifffile
     except ImportError:
@@ -172,7 +172,7 @@ def export_dtm_to_mesh(tiles_dir=".", output_path="terrain_15km.mesh", step=15):
     # minElev, maxElev: 2 x float
     header = struct.pack(
         '<4sIIIffffffddddff',
-        b'S3DM',
+        b'S3TR',
         1,
         vertex_count,
         index_count,
@@ -195,5 +195,5 @@ def export_dtm_to_mesh(tiles_dir=".", output_path="terrain_15km.mesh", step=15):
 
 if __name__ == "__main__":
     script_dir = os.path.dirname(os.path.abspath(__file__))
-    output_mesh = os.path.join(script_dir, "terrain_15km.mesh")
-    export_dtm_to_mesh(tiles_dir=script_dir, output_path=output_mesh)
+    output_terrain = os.path.join(script_dir, "terrain_15km.trn")
+    export_dtm_to_terrain(tiles_dir=script_dir, output_path=output_terrain)

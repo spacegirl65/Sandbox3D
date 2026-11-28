@@ -148,12 +148,6 @@ namespace Sandbox3D::Renderer
         header.maxX = maxPt.x;
         header.maxY = maxPt.y;
         header.maxZ = maxPt.z;
-        header.minElevation = minPt.y;
-        header.maxElevation = maxPt.y;
-        header.width  = static_cast<double>(maxPt.x - minPt.x);
-        header.depth  = static_cast<double>(maxPt.z - minPt.z);
-        header.originX = static_cast<double>((minPt.x + maxPt.x) * 0.5f);
-        header.originZ = static_cast<double>((minPt.z + maxPt.z) * 0.5f);
 
         file.write(reinterpret_cast<const char*>(&header), sizeof(header));
         file.write(reinterpret_cast<const char*>(vertices.data()), static_cast<std::streamsize>(vertices.size() * sizeof(Vertex)));

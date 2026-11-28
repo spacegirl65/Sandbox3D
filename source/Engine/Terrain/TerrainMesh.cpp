@@ -370,7 +370,7 @@ namespace Sandbox3D::Engine::Terrain
     TerrainMeshData TerrainMesh::GenerateFromFile(
         std::string_view filePath,
         const Maths::Vec3D& offset,
-        MeshFileHeader* outHeader
+        TerrainFileHeader* outHeader
     )
     {
         std::ifstream file(std::string(filePath), std::ios::binary);
@@ -387,10 +387,10 @@ namespace Sandbox3D::Engine::Terrain
         }
         file.seekg(0, std::ios::beg);
 
-        // Check if file is a compiled binary mesh (.mesh)
-        if (magic[0] == 'S' && magic[1] == '3' && magic[2] == 'D' && magic[3] == 'M')
+        // Check if file is a compiled binary terrain (.trn)
+        if (magic[0] == 'S' && magic[1] == '3' && magic[2] == 'T' && magic[3] == 'R')
         {
-            MeshFileHeader header{};
+            TerrainFileHeader header{};
             file.read(reinterpret_cast<char*>(&header), sizeof(header));
             if (!file || header.vertexCount == 0)
             {
@@ -436,7 +436,7 @@ namespace Sandbox3D::Engine::Terrain
             };
         }
 
-        // Check if file is a binary DTM heightmap (.bin)
+        // Check if file is a binary DTM heightmap
         if (magic[0] == 'D' && magic[1] == 'T' && magic[2] == 'M' && magic[3] == '1')
         {
             DtmHeightmapHeader header{};
@@ -450,8 +450,8 @@ namespace Sandbox3D::Engine::Terrain
             {
                 outHeader->magic[0] = 'S';
                 outHeader->magic[1] = '3';
-                outHeader->magic[2] = 'D';
-                outHeader->magic[3] = 'M';
+                outHeader->magic[2] = 'T';
+                outHeader->magic[3] = 'R';
                 outHeader->version = 1;
                 outHeader->originX = header.originX;
                 outHeader->originZ = header.originZ;

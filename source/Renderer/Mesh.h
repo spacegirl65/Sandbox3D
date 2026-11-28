@@ -33,14 +33,10 @@ namespace Sandbox3D::Renderer
         float    maxX{ 0.0f };
         float    maxY{ 0.0f };
         float    maxZ{ 0.0f };
-        double   originX{ 0.0 };
-        double   originZ{ 0.0 };
-        double   width{ 0.0 };
-        double   depth{ 0.0 };
-        float    minElevation{ 0.0f };
-        float    maxElevation{ 0.0f };
     };
 #pragma pack(pop)
+
+    static_assert(sizeof(MeshFileHeader) == 40, "MeshFileHeader must be exactly 40 bytes.");
 
     // Contiguous index buffer sub-range with local bounding sphere for fine-grained spatial culling
     struct MeshCluster

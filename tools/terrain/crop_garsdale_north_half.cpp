@@ -11,9 +11,9 @@
 #include <vector>
 
 #pragma pack(push, 1)
-struct MeshFileHeader
+struct TerrainFileHeader
 {
-    char     magic[4]{ 'S', '3', 'D', 'M' };
+    char     magic[4]{ 'S', '3', 'T', 'R' };
     uint32_t version{ 1 };
     uint32_t vertexCount{ 0 };
     uint32_t indexCount{ 0 };
@@ -59,34 +59,34 @@ int main(int argc, char* argv[])
     namespace fs = std::filesystem;
 
     const fs::path baseDir = fs::path("resources/environment/terrain");
-    const fs::path defaultSource = fs::exists(baseDir / "sedbergh_full.mesh")
-        ? (baseDir / "sedbergh_full.mesh")
-        : (baseDir / "garsdale.mesh");
+    const fs::path defaultSource = fs::exists(baseDir / "sedbergh_full.trn")
+        ? (baseDir / "sedbergh_full.trn")
+        : (baseDir / "garsdale.trn");
     const fs::path inputPath  = (argc > 1) ? fs::path(argv[1]) : defaultSource;
-    const fs::path backupPath = inputPath.parent_path() / "sedbergh_full.mesh";
-    const fs::path outputPath = (argc > 2) ? fs::path(argv[2]) : (baseDir / "garsdale.mesh");
+    const fs::path backupPath = inputPath.parent_path() / "sedbergh_full.trn";
+    const fs::path outputPath = (argc > 2) ? fs::path(argv[2]) : (baseDir / "garsdale.trn");
 
-    std::cout << "[CropMesh] Source mesh file: " << inputPath.string() << "\n";
-    std::cout << "[CropMesh] Target output:    " << outputPath.string() << "\n";
+    std::cout << "[CropTerrain] Source terrain file: " << inputPath.string() << "\n";
+    std::cout << "[CropTerrain] Target output:       " << outputPath.string() << "\n";
 
     if (!fs::exists(inputPath))
     {
-        std::cerr << "[CropMesh] Error: Input file does not exist: " << inputPath.string() << "\n";
+        std::cerr << "[CropTerrain] Error: Input file does not exist: " << inputPath.string() << "\n";
         return 1;
     }
 
     std::ifstream inFile(inputPath, std::ios::binary);
     if (!inFile.is_open())
     {
-        std::cerr << "[CropMesh] Error: Failed to open " << inputPath.string() << "\n";
+        std::cerr << "[CropTerrain] Error: Failed to open " << inputPath.string() << "\n";
         return 1;
     }
 
-    MeshFileHeader header{};
+    TerrainFileHeader header{};
     inFile.read(reinterpret_cast<char*>(&header), sizeof(header));
-    if (!inFile || std::strncmp(header.magic, "S3DM", 4) != 0)
+    if (!inFile || std::strncmp(header.magic, "S3TR", 4) != 0)
     {
-        std::cerr << "[CropMesh] Error: Invalid S3DM binary mesh header.\n";
+        std::cerr << "[CropTerrain] Error: Invalid S3TR binary terrain header.\n";
         return 1;
     }
 
@@ -223,8 +223,8 @@ int main(int argc, char* argv[])
         }
     }
 
-    // Prepare updated header for the north half mesh
-    MeshFileHeader subHeader = header;
+    // Prepare updated header for the north half terrain
+    TerrainFileHeader subHeader = header;
     subHeader.vertexCount  = subVertexCount;
     subHeader.indexCount   = subIndexCount;
     subHeader.minX         = minX;

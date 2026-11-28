@@ -13,9 +13,29 @@
 namespace Sandbox3D::Engine::Terrain
 {
     using Renderer::Vertex;
-    using Renderer::MeshFileHeader;
 
 #pragma pack(push, 1)
+    // Compiled binary terrain header (.trn) layout containing spatial bounds and geographic elevation metadata
+    struct TerrainFileHeader
+    {
+        char     magic[4]{ 'S', '3', 'T', 'R' };
+        uint32_t version{ 1 };
+        uint32_t vertexCount{ 0 };
+        uint32_t indexCount{ 0 };
+        float    minX{ 0.0f };
+        float    minY{ 0.0f };
+        float    minZ{ 0.0f };
+        float    maxX{ 0.0f };
+        float    maxY{ 0.0f };
+        float    maxZ{ 0.0f };
+        double   originX{ 0.0 };
+        double   originZ{ 0.0 };
+        double   width{ 0.0 };
+        double   depth{ 0.0 };
+        float    minElevation{ 0.0f };
+        float    maxElevation{ 0.0f };
+    };
+
     // Binary DTM heightmap header format for pre-processed LiDAR datasets
     struct DtmHeightmapHeader
     {
@@ -30,6 +50,8 @@ namespace Sandbox3D::Engine::Terrain
         float    maxElevation{ 0.0f };
     };
 #pragma pack(pop)
+
+    static_assert(sizeof(TerrainFileHeader) == 80, "TerrainFileHeader must be exactly 80 bytes.");
 
     // CPU-side vertex and index buffers generated for terrain surfaces or cubic cells
     struct TerrainMeshData
@@ -108,11 +130,11 @@ namespace Sandbox3D::Engine::Terrain
             const Maths::Vec3D& offset = Maths::Vec3D(0.0, 0.0, 0.0)
         );
 
-        // Loads a compiled binary mesh (.mesh) or binary DTM heightmap (.bin) and generates the indexed CPU mesh
+        // Loads a compiled binary terrain (.trn) or binary DTM heightmap and generates the indexed CPU mesh
         [[nodiscard]] static TerrainMeshData GenerateFromFile(
             std::string_view filePath,
             const Maths::Vec3D& offset = Maths::Vec3D(0.0, 0.0, 0.0),
-            MeshFileHeader* outHeader = nullptr
+            TerrainFileHeader* outHeader = nullptr
         );
 
 

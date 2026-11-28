@@ -105,15 +105,15 @@ namespace Sandbox3D
         */
 
         /*
-        // Configure and load Garsdale LiDAR northern half terrain mesh (.mesh, 15000m x 7500m)
+        // Configure and load Garsdale LiDAR northern half terrain (.trn, 15000m x 7500m)
         Engine::Terrain::TerrainConfig terrainConfig{};
         terrainConfig.width  = 15000.0;
         terrainConfig.depth  = 7500.0;
         terrainConfig.origin = Maths::Vec3D(0.0, 0.0, 0.0);
 
-        Renderer::MeshFileHeader terrainMeshHeader{};
+        Engine::Terrain::TerrainFileHeader terrainMeshHeader{};
         Engine::Terrain::TerrainMeshData lidarMeshData = Engine::Terrain::TerrainMesh::GenerateFromFile(
-            "resources/environment/terrain/garsdale.mesh",
+            "resources/environment/terrain/garsdale.trn",
             Maths::Vec3D(0.0, 0.0, 0.0),
             &terrainMeshHeader
         );
@@ -325,7 +325,7 @@ namespace Sandbox3D
                 m_terrain->InitialiseClipmap(device, 64, 5);
             }
 
-            std::wcout << L"[Sandbox] Loaded terrain successfully from garsdale.mesh:\n";
+            std::wcout << L"[Sandbox] Loaded terrain successfully from garsdale.trn:\n";
             std::wcout << L"          Sub-mesh Bounds: [" << terrainMeshHeader.minX << L", " << terrainMeshHeader.minY << L", " << terrainMeshHeader.minZ << L"] to ["
                        << terrainMeshHeader.maxX << L", " << terrainMeshHeader.maxY << L", " << terrainMeshHeader.maxZ << L"]\n";
             std::wcout << L"          Elevation Range: " << terrainMeshHeader.minElevation << L"m - " << terrainMeshHeader.maxElevation << L"m\n";
@@ -333,7 +333,7 @@ namespace Sandbox3D
         }
         else
         {
-            std::wcout << L"[Sandbox] Notice: garsdale.mesh could not be loaded.\n";
+            std::wcout << L"[Sandbox] Notice: garsdale.trn could not be loaded.\n";
         }
         */
 
