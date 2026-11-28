@@ -28,7 +28,11 @@ namespace Sandbox3D::Core
         m_graphicsEngine.Initialise(/* enableDebugLayer = */ true);
 
         // Initialise shared GPU/CPU asset system before Editor and Sandbox subsystems
-        Engine::Assets::Initialise(m_graphicsEngine.GetDevice(), m_graphicsEngine.GetCommandQueue());
+        Engine::Assets::Initialise(
+            m_graphicsEngine.GetDevice(),
+            m_graphicsEngine.GetCommandQueue(),
+            Engine::Assets::DetectDefaultOperatingMode()
+        );
 
         // Initialise Editor window first as the sole startup window
         m_editorWindow = std::make_unique<Editor::EditorWindow>();

@@ -2,7 +2,6 @@
 
 #include "ResourceBrowserPanel.h"
 #include "EditorWidgets.h"
-#include "Core/Logger.h"
 #include "Renderer/Material.h"
 
 #include <imgui.h>
@@ -289,7 +288,6 @@ namespace Sandbox3D::Editor
         std::filesystem::rename(entry.diskPath, newDiskPath, ec);
         if (ec)
         {
-            Core::Logger::LogWarning(std::format("[ResourceBrowser] Failed to rename '{}' to '{}'.", entry.canonicalPath, newFilename));
             return;
         }
 
@@ -354,7 +352,6 @@ namespace Sandbox3D::Editor
         {
             BeginRename(*entry);
         }
-        Core::Logger::LogInfo(std::format("[ResourceBrowser] Created material '{}'.", candidatePath));
         return createdId;
     }
 
@@ -405,7 +402,6 @@ namespace Sandbox3D::Editor
         std::filesystem::copy_file(entry.diskPath, copyDiskPath, std::filesystem::copy_options::none, ec);
         if (ec)
         {
-            Core::Logger::LogWarning(std::format("[ResourceBrowser] Failed to duplicate '{}'.", entry.canonicalPath));
             return {};
         }
 
@@ -421,7 +417,6 @@ namespace Sandbox3D::Editor
         Engine::Assets::RefreshWorkspaceIndex();
         const Engine::AssetId duplicatedId = Engine::AssetId::FromPath(copyCanonical);
         context.SelectAsset(duplicatedId);
-        Core::Logger::LogInfo(std::format("[ResourceBrowser] Duplicated '{}' -> '{}'.", entry.canonicalPath, copyCanonical));
         return duplicatedId;
     }
 
@@ -912,10 +907,7 @@ namespace Sandbox3D::Editor
                 }
                 if (pending.reloadAssetId.IsValid())
                 {
-                    if (Engine::Assets::Reload(pending.reloadAssetId))
-                    {
-                        Core::Logger::LogInfo("[ResourceBrowser] Reloaded selected asset.");
-                    }
+                    (void)Engine::Assets::Reload(pending.reloadAssetId);
                 }
                 if (pending.refreshIndex)
                 {

@@ -35,6 +35,11 @@ namespace Sandbox3D::Engine
     public:
         Assets() = delete;
 
+        // Auto-detects Editor mode when loose workspace resources exist, or Exported mode when .3da archives are present
+        [[nodiscard]] static AssetOperatingMode DetectDefaultOperatingMode(
+            const std::filesystem::path& rootDirectory = {}
+        ) noexcept;
+
         // Initialises D3D12 upload tracking and mounts either loose workspace directories or .3da archives
         static void Initialise(
             ID3D12Device* device,

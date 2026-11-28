@@ -130,6 +130,13 @@ namespace Sandbox3D::Engine::Terrain
             const Maths::Vec3D& offset = Maths::Vec3D(0.0, 0.0, 0.0)
         );
 
+        // Decodes a compiled binary terrain (.trn) or binary DTM heightmap directly from an in-memory byte span
+        [[nodiscard]] static TerrainMeshData GenerateFromMemory(
+            std::span<const std::byte> data,
+            const Maths::Vec3D& offset = Maths::Vec3D(0.0, 0.0, 0.0),
+            TerrainFileHeader* outHeader = nullptr
+        );
+
         // Loads a compiled binary terrain (.trn) or binary DTM heightmap and generates the indexed CPU mesh
         [[nodiscard]] static TerrainMeshData GenerateFromFile(
             std::string_view filePath,

@@ -1,6 +1,8 @@
 // Copyright © 2026 spacegirl65. All Rights Reserved.
 
 #include "TerrainMesh.h"
+#include "../Assets.h"
+#include "../MappedFile.h"
 
 #include <algorithm>
 #include <cmath>
@@ -367,32 +369,37 @@ namespace Sandbox3D::Engine::Terrain
         };
     }
 
-    TerrainMeshData TerrainMesh::GenerateFromFile(
-        std::string_view filePath,
+    TerrainMeshData TerrainMesh::GenerateFromMemory(
+        std::span<const std::byte> data,
         const Maths::Vec3D& offset,
         TerrainFileHeader* outHeader
     )
     {
-        std::ifstream file(std::string(filePath), std::ios::binary);
-        if (!file.is_open())
+        if (data.size() < 4)
         {
             return {};
         }
 
-        char magic[4] = {};
-        file.read(magic, 4);
-        if (!file)
-        {
-            return {};
-        }
-        file.seekg(0, std::ios::beg);
+        const auto* rawBytes = reinterpret_cast<const char*>(data.data());
 
-        // Check if file is a compiled binary terrain (.trn)
-        if (magic[0] == 'S' && magic[1] == '3' && magic[2] == 'T' && magic[3] == 'R')
+        // Check if payload is a compiled binary terrain (.trn)
+        if (rawBytes[0] == 'S' && rawBytes[1] == '3' && rawBytes[2] == 'T' && rawBytes[3] == 'R')
         {
+            if (data.size() < sizeof(TerrainFileHeader))
+            {
+                return {};
+            }
+
             TerrainFileHeader header{};
-            file.read(reinterpret_cast<char*>(&header), sizeof(header));
-            if (!file || header.vertexCount == 0)
+            std::memcpy(&header, data.data(), sizeof(header));
+            if (header.vertexCount == 0)
+            {
+                return {};
+            }
+
+            const size_t verticesBytes = static_cast<size_t>(header.vertexCount) * sizeof(Vertex);
+            const size_t indicesBytes  = static_cast<size_t>(header.indexCount) * sizeof(uint32_t);
+            if (sizeof(TerrainFileHeader) + verticesBytes + indicesBytes > data.size())
             {
                 return {};
             }
@@ -403,24 +410,15 @@ namespace Sandbox3D::Engine::Terrain
             }
 
             std::vector<Vertex> vertices(header.vertexCount);
-            file.read(reinterpret_cast<char*>(vertices.data()), static_cast<std::streamsize>(header.vertexCount * sizeof(Vertex)));
-            if (!file)
-            {
-                return {};
-            }
+            std::memcpy(vertices.data(), data.data() + sizeof(TerrainFileHeader), verticesBytes);
 
             std::vector<uint32_t> indices;
             if (header.indexCount > 0)
             {
                 indices.resize(header.indexCount);
-                file.read(reinterpret_cast<char*>(indices.data()), static_cast<std::streamsize>(header.indexCount * sizeof(uint32_t)));
-                if (!file)
-                {
-                    return {};
-                }
+                std::memcpy(indices.data(), data.data() + sizeof(TerrainFileHeader) + verticesBytes, indicesBytes);
             }
 
-            // Adjust vertices by offset if an offset is provided
             if (offset.x != 0.0 || offset.y != 0.0 || offset.z != 0.0)
             {
                 const Vec3 offsetF(static_cast<float>(offset.x), static_cast<float>(offset.y), static_cast<float>(offset.z));
@@ -432,42 +430,49 @@ namespace Sandbox3D::Engine::Terrain
 
             return TerrainMeshData{
                 .vertices = std::move(vertices),
-                .indices = std::move(indices)
+                .indices  = std::move(indices)
             };
         }
 
-        // Check if file is a binary DTM heightmap
-        if (magic[0] == 'D' && magic[1] == 'T' && magic[2] == 'M' && magic[3] == '1')
+        // Check if payload is a binary DTM heightmap
+        if (rawBytes[0] == 'D' && rawBytes[1] == 'T' && rawBytes[2] == 'M' && rawBytes[3] == '1')
         {
+            if (data.size() < sizeof(DtmHeightmapHeader))
+            {
+                return {};
+            }
+
             DtmHeightmapHeader header{};
-            file.read(reinterpret_cast<char*>(&header), sizeof(header));
+            std::memcpy(&header, data.data(), sizeof(header));
             if (header.resolutionX < 2 || header.resolutionZ < 2)
+            {
+                return {};
+            }
+
+            const size_t totalSamples = static_cast<size_t>(header.resolutionX) * header.resolutionZ;
+            const size_t sampleBytes  = totalSamples * sizeof(float);
+            if (sizeof(DtmHeightmapHeader) + sampleBytes > data.size())
             {
                 return {};
             }
 
             if (outHeader)
             {
-                outHeader->magic[0] = 'S';
-                outHeader->magic[1] = '3';
-                outHeader->magic[2] = 'T';
-                outHeader->magic[3] = 'R';
-                outHeader->version = 1;
-                outHeader->originX = header.originX;
-                outHeader->originZ = header.originZ;
-                outHeader->width = header.width;
-                outHeader->depth = header.depth;
+                outHeader->magic[0]     = 'S';
+                outHeader->magic[1]     = '3';
+                outHeader->magic[2]     = 'T';
+                outHeader->magic[3]     = 'R';
+                outHeader->version      = 1;
+                outHeader->originX      = header.originX;
+                outHeader->originZ      = header.originZ;
+                outHeader->width        = header.width;
+                outHeader->depth        = header.depth;
                 outHeader->minElevation = header.minElevation;
                 outHeader->maxElevation = header.maxElevation;
             }
 
-            const size_t totalSamples = static_cast<size_t>(header.resolutionX) * header.resolutionZ;
             std::vector<float> elevations(totalSamples);
-            file.read(reinterpret_cast<char*>(elevations.data()), static_cast<std::streamsize>(totalSamples * sizeof(float)));
-            if (!file)
-            {
-                return {};
-            }
+            std::memcpy(elevations.data(), data.data() + sizeof(DtmHeightmapHeader), sampleBytes);
 
             return GenerateFromHeightmap(
                 elevations,
@@ -477,6 +482,33 @@ namespace Sandbox3D::Engine::Terrain
                 header.depth,
                 offset
             );
+        }
+
+        return {};
+    }
+
+    TerrainMeshData TerrainMesh::GenerateFromFile(
+        std::string_view filePath,
+        const Maths::Vec3D& offset,
+        TerrainFileHeader* outHeader
+    )
+    {
+        if (Assets::IsInitialised())
+        {
+            if (const auto binary = Assets::OpenBinary(filePath); binary.has_value())
+            {
+                return GenerateFromMemory(binary->Bytes(), offset, outHeader);
+            }
+            if (Assets::GetOperatingMode() == AssetOperatingMode::Exported)
+            {
+                return {};
+            }
+        }
+
+        MappedFile mapped;
+        if (mapped.Open(std::filesystem::path(filePath)))
+        {
+            return GenerateFromMemory(mapped.Bytes(), offset, outHeader);
         }
 
         return {};

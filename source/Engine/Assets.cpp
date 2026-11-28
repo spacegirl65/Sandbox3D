@@ -92,6 +92,29 @@ namespace Sandbox3D::Engine
         return State().shaderPool;
     }
 
+    AssetOperatingMode Assets::DetectDefaultOperatingMode(const std::filesystem::path& rootDirectory) noexcept
+    {
+        std::error_code ec;
+        const std::filesystem::path base = rootDirectory.empty() ? std::filesystem::current_path(ec) : rootDirectory;
+        if (ec)
+        {
+            return AssetOperatingMode::Editor;
+        }
+
+        if (std::filesystem::exists(base / "resources", ec) && std::filesystem::is_directory(base / "resources", ec))
+        {
+            return AssetOperatingMode::Editor;
+        }
+
+        if (std::filesystem::exists(base / "archives" / "Shaders.3da", ec) ||
+            std::filesystem::exists(base / "Shaders.3da", ec))
+        {
+            return AssetOperatingMode::Exported;
+        }
+
+        return AssetOperatingMode::Editor;
+    }
+
     void Assets::Initialise(
         ID3D12Device* device,
         ID3D12CommandQueue* commandQueue,
@@ -295,10 +318,6 @@ namespace Sandbox3D::Engine
             if (Reload(id))
             {
                 ++reloadedCount;
-                if (const auto* entry = FindDirectoryEntry(id))
-                {
-                    Core::Logger::LogInfo(std::format("[Assets] Hot-reloaded '{}'.", entry->canonicalPath));
-                }
             }
         }
 
@@ -338,7 +357,6 @@ namespace Sandbox3D::Engine
             if (anyShaderReloaded)
             {
                 ++state.shaderGeneration;
-                Core::Logger::LogInfo(std::format("[Assets] Hot-reloaded {} shader stage(s).", affectedShaderIds.size()));
             }
         }
 

@@ -1156,7 +1156,7 @@ namespace Sandbox3D::Editor
             if (!selected && !selectedAsset)
             {
                 FlushDirtyMaterial();
-                ImGui::TextDisabled("Select an object in the hierarchy or a resource to inspect its properties.");
+                ImGui::TextDisabled("Select an object to inspect its properties.");
             }
             else if (selectedAsset)
             {
