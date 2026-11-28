@@ -32,6 +32,7 @@ namespace Sandbox3D::Renderer
         void Initialise(ID3D12Device* device, std::span<const uint32_t> indices);
 
         [[nodiscard]] const D3D12_INDEX_BUFFER_VIEW& GetView() const noexcept { return m_bufferView; }
+        [[nodiscard]] ID3D12Resource* GetResource() const noexcept { return m_uploadBuffer.Get(); }
         [[nodiscard]] UINT GetIndexCount() const noexcept { return m_indexCount; }
         [[nodiscard]] DXGI_FORMAT GetFormat() const noexcept { return m_bufferView.Format; }
 

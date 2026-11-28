@@ -41,6 +41,7 @@ namespace Sandbox3D::Renderer
         void Initialise(ID3D12Device* device, std::span<const Vertex> vertices);
 
         [[nodiscard]] const D3D12_VERTEX_BUFFER_VIEW& GetView() const noexcept { return m_bufferView; }
+        [[nodiscard]] ID3D12Resource* GetResource() const noexcept { return m_uploadBuffer.Get(); }
         [[nodiscard]] UINT GetVertexCount() const noexcept { return m_vertexCount; }
         [[nodiscard]] const BoundingBox& GetBoundingBox() const noexcept { return m_boundingBox; }
         [[nodiscard]] const BoundingSphere& GetBoundingSphere() const noexcept { return m_boundingSphere; }

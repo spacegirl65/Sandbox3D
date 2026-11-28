@@ -5,6 +5,7 @@
 #include "Time.h"
 #include "Editor/EditorLogger.h"
 #include "Editor/EditorWindow.h"
+#include "Engine/Assets.h"
 #include "Engine/Sandbox.h"
 
 #include <algorithm>
@@ -25,6 +26,9 @@ namespace Sandbox3D::Core
 
         // Initialise Direct3D 12 Hardware Subsystem Facade
         m_graphicsEngine.Initialise(/* enableDebugLayer = */ true);
+
+        // Initialise shared GPU/CPU asset system before Editor and Sandbox subsystems
+        Engine::Assets::Initialise(m_graphicsEngine.GetDevice(), m_graphicsEngine.GetCommandQueue());
 
         // Initialise Editor window first as the sole startup window
         m_editorWindow = std::make_unique<Editor::EditorWindow>();
@@ -93,6 +97,7 @@ namespace Sandbox3D::Core
                 m_editorWindow.reset();
             }
             m_sandbox.reset();
+            Engine::Assets::Shutdown();
             m_graphicsEngine.Shutdown();
             Logger::UnregisterSink(&m_consoleLogger);
             m_isInitialised = false;
@@ -224,6 +229,7 @@ namespace Sandbox3D::Core
                 timeAccumulator += frameDeltaTime;
 
                 Time::UpdateFrame(static_cast<float>(frameDeltaTime));
+                (void)Engine::Assets::CollectGarbage();
 
                 // Fixed simulation parameters derived dynamically from m_targetUps
                 const double fixedTimeStep = 1.0 / m_targetUps;
