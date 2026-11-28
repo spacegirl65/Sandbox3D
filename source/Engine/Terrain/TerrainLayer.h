@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "Engine/AssetHandle.h"
 #include "Renderer/Texture.h"
 
 #include <memory>
@@ -19,7 +20,12 @@ namespace Sandbox3D::Engine::Terrain
         std::string ormPath;            // Logical asset path for BC7 Linear (R = AO, G = Roughness, B = Metallic/Cavity/0)
         float       uvScale{ 0.50f };
 
-        // Loaded GPU texture resources (pre-assigned or populated via TerrainMaterial::Load)
+        // Shared Engine::Assets handles (populated when Engine::Assets is active)
+        AssetHandle<Renderer::Texture> albedoHeightHandle;
+        AssetHandle<Renderer::Texture> normalHandle;
+        AssetHandle<Renderer::Texture> ormHandle;
+
+        // Standalone GPU texture resources (used when custom TextureResolver or uninitialised fallback is active)
         std::shared_ptr<Renderer::Texture> albedoHeight;
         std::shared_ptr<Renderer::Texture> normal;
         std::shared_ptr<Renderer::Texture> orm;

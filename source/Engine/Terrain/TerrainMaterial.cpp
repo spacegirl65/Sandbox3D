@@ -1,6 +1,7 @@
 // Copyright © 2026 spacegirl65. All Rights Reserved.
 
 #include "TerrainMaterial.h"
+#include "Engine/Assets.h"
 #include "Renderer/CascadedShadowMap.h"
 #include "Renderer/DxCheck.h"
 #include "Renderer/Renderer.h"
@@ -183,11 +184,13 @@ namespace Sandbox3D::Engine::Terrain
 
         m_loadedTextures.clear();
         m_loadedTextures.reserve(RequiredDescriptorCount);
+        m_stagedSlotCount = 0;
 
         struct MapSlotDesc
         {
             std::string logicalPath;
             MapType     type;
+            AssetHandle<Renderer::Texture>*     handleTargetPtr;
             std::shared_ptr<Renderer::Texture>* targetPtr;
         };
 
@@ -197,17 +200,23 @@ namespace Sandbox3D::Engine::Terrain
         // Primary composite maps: 5 layers x 3 maps = 15 descriptors (slots 0..14, registers t1..t15)
         for (auto& layer : m_primaryLayers)
         {
-            slots.push_back({ layer.albedoHeightPath, MapType::AlbedoHeight, &layer.albedoHeight });
-            slots.push_back({ layer.normalPath,       MapType::Normal,       &layer.normal });
-            slots.push_back({ layer.ormPath,          MapType::ORM,          &layer.orm });
+            slots.push_back({ layer.albedoHeightPath, MapType::AlbedoHeight, &layer.albedoHeightHandle, &layer.albedoHeight });
+            slots.push_back({ layer.normalPath,       MapType::Normal,       &layer.normalHandle,       &layer.normal });
+            slots.push_back({ layer.ormPath,          MapType::ORM,          &layer.ormHandle,          &layer.orm });
         }
 
         // Alternative composite maps: 3 layers x 3 maps = 9 descriptors (slots 15..23, registers t16..t24)
         for (auto& layer : m_altLayers)
         {
-            slots.push_back({ layer.albedoHeightPath, MapType::AlbedoHeight, &layer.albedoHeight });
-            slots.push_back({ layer.normalPath,       MapType::Normal,       &layer.normal });
-            slots.push_back({ layer.ormPath,          MapType::ORM,          &layer.orm });
+            slots.push_back({ layer.albedoHeightPath, MapType::AlbedoHeight, &layer.albedoHeightHandle, &layer.albedoHeight });
+            slots.push_back({ layer.normalPath,       MapType::Normal,       &layer.normalHandle,       &layer.normal });
+            slots.push_back({ layer.ormPath,          MapType::ORM,          &layer.ormHandle,          &layer.orm });
+        }
+
+        const bool useSharedAssets = !m_textureResolver && Assets::IsInitialised();
+        if (useSharedAssets)
+        {
+            Assets::BeginUploadBatch();
         }
 
         constexpr size_t mapsPerLayer = 3;
@@ -217,14 +226,16 @@ namespace Sandbox3D::Engine::Terrain
         {
             std::string_view logicalPath;
             MapType type = MapType::AlbedoHeight;
-            std::shared_ptr<Renderer::Texture>* targetPtr = nullptr;
+            AssetHandle<Renderer::Texture>* handleTargetPtr   = nullptr;
+            std::shared_ptr<Renderer::Texture>* targetPtr     = nullptr;
             std::shared_ptr<Renderer::Texture> preloaded;
 
             if (i < slots.size())
             {
-                logicalPath = slots[i].logicalPath;
-                type        = slots[i].type;
-                targetPtr   = slots[i].targetPtr;
+                logicalPath     = slots[i].logicalPath;
+                type            = slots[i].type;
+                handleTargetPtr = slots[i].handleTargetPtr;
+                targetPtr       = slots[i].targetPtr;
                 if (targetPtr)
                 {
                     preloaded = *targetPtr;
@@ -240,10 +251,25 @@ namespace Sandbox3D::Engine::Terrain
                 }
             }
 
-            auto texture = ResolveOrCreateFallback(device, commandList, logicalPath, preloaded, type, outStagingBuffers);
-
             D3D12_CPU_DESCRIPTOR_HANDLE destHandle = heapStart;
             destHandle.ptr += i * srvDescriptorSize;
+
+            if (useSharedAssets && !preloaded && !logicalPath.empty())
+            {
+                const auto sharedHandle = Assets::Load<Renderer::Texture>(logicalPath);
+                if (const Renderer::Texture* sharedTex = Assets::TryGet(sharedHandle))
+                {
+                    sharedTex->CreateShaderResourceView(device, destHandle);
+                    if (handleTargetPtr)
+                    {
+                        *handleTargetPtr = sharedHandle;
+                    }
+                    ++m_stagedSlotCount;
+                    continue;
+                }
+            }
+
+            auto texture = ResolveOrCreateFallback(device, commandList, logicalPath, preloaded, type, outStagingBuffers);
             texture->CreateShaderResourceView(device, destHandle);
 
             if (targetPtr)
@@ -251,10 +277,16 @@ namespace Sandbox3D::Engine::Terrain
                 *targetPtr = texture;
             }
             m_loadedTextures.push_back(texture);
+            ++m_stagedSlotCount;
         }
 
-        m_isLoaded = (m_loadedTextures.size() == RequiredDescriptorCount);
-        std::wcout << L"[TerrainMaterial] Staged " << m_loadedTextures.size()
+        if (useSharedAssets)
+        {
+            Assets::EndUploadBatch(false);
+        }
+
+        m_isLoaded = (m_stagedSlotCount == RequiredDescriptorCount);
+        std::wcout << L"[TerrainMaterial] Staged " << m_stagedSlotCount
                    << L" composite BC5/BC7 texture maps across descriptor slots 0 to " << (RequiredDescriptorCount - 1) << L".\n";
 
         return m_isLoaded;

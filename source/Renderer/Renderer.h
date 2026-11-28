@@ -11,6 +11,7 @@
 #include "IndexBuffer.h"
 #include "Mesh.h"
 #include "RenderItem.h"
+#include "Engine/AssetHandle.h"
 #include "Engine/Camera.h"
 
 #include <d3d12.h>
@@ -331,6 +332,7 @@ namespace Sandbox3D::Renderer
         Maths::Vec4                                 m_ozoneParams{};
         Maths::Vec4                                 m_atmosphereParams{};
         CascadedShadowMap                           m_cascadedShadowMap;
+        Engine::AssetHandle<Texture>                m_skyboxTextureHandle;
         std::shared_ptr<Texture>                    m_skyboxTexture;
         ComPtr<IDXGIAdapter3>                       m_dxgiAdapter;
         HWND                                        m_hwnd{ nullptr };

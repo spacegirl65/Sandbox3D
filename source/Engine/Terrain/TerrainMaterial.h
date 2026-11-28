@@ -113,7 +113,7 @@ namespace Sandbox3D::Engine::Terrain
         [[nodiscard]] std::span<const TerrainLayer> GetPrimaryLayers() const noexcept { return m_primaryLayers; }
         [[nodiscard]] std::span<const TerrainLayer> GetAlternativeLayers() const noexcept { return m_altLayers; }
         [[nodiscard]] size_t GetTotalLayerCount() const noexcept { return m_primaryLayers.size() + m_altLayers.size(); }
-        [[nodiscard]] size_t GetLoadedTextureCount() const noexcept { return m_loadedTextures.size(); }
+        [[nodiscard]] size_t GetLoadedTextureCount() const noexcept { return m_stagedSlotCount; }
         [[nodiscard]] bool IsLoaded() const noexcept { return m_isLoaded; }
 
         static constexpr uint32_t RequiredDescriptorCount = 24;
@@ -140,6 +140,7 @@ namespace Sandbox3D::Engine::Terrain
         std::vector<TerrainLayer>                       m_primaryLayers;
         std::vector<TerrainLayer>                       m_altLayers;
         std::vector<std::shared_ptr<Renderer::Texture>> m_loadedTextures;
+        size_t                                          m_stagedSlotCount{ 0 };
         bool                                            m_isLoaded{ false };
 
         Microsoft::WRL::ComPtr<ID3D12DescriptorHeap>    m_srvHeap;

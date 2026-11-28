@@ -48,6 +48,7 @@ namespace Sandbox3D::Renderer
         void LoadFromBytecode(const void* data, size_t size);
         void LoadFromBytecode(std::span<const uint8_t> bytecode);
 
+        [[nodiscard]] ComPtr<ID3DBlob> GetBlob() const noexcept { return m_bytecode; }
         [[nodiscard]] const void* GetBufferPointer() const noexcept;
         [[nodiscard]] size_t GetBufferSize() const noexcept;
         [[nodiscard]] D3D12_SHADER_BYTECODE GetBytecode() const noexcept;

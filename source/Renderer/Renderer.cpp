@@ -3,6 +3,7 @@
 #include "Renderer.h"
 #include "Shaders.h"
 #include "Core/Logger.h"
+#include "Engine/Assets.h"
 
 #include <filesystem>
 #include <algorithm>
@@ -114,17 +115,39 @@ namespace Sandbox3D::Renderer
             m_clearColor
         );
 
+        // Resolves shader bytecode via Engine::Assets (shared across renderers and .3da archives), falling back to loose compilation when uninitialised
+        const auto tryLoadShaderStage = [](std::string_view shaderPath, const char* entryPoint, ShaderStage stage, Shader& outShader) -> bool
+        {
+            if (Engine::Assets::IsInitialised())
+            {
+                const auto handle = Engine::Assets::LoadShader(shaderPath, entryPoint, stage);
+                if (const Shader* cached = Engine::Assets::TryGet(handle))
+                {
+                    outShader.LoadFromBytecode(cached->GetBlob());
+                    return outShader.GetBufferSize() > 0;
+                }
+                if (Engine::Assets::GetOperatingMode() == Engine::AssetOperatingMode::Exported)
+                {
+                    return false;
+                }
+            }
+
+            const std::filesystem::path diskPath(shaderPath);
+            if (std::filesystem::exists(diskPath))
+            {
+                outShader.CompileFromFile(diskPath, entryPoint, stage);
+                return outShader.GetBufferSize() > 0;
+            }
+            return false;
+        };
+
         // Initialise combined shader pipelines (1 file per material containing VSMain and PSMain)
         // Terrain shader (source/Shaders/Terrain.hlsl)
         Shader terrainVs;
         Shader terrainPs;
-        const std::filesystem::path terrainPath = "source/Shaders/Terrain.hlsl";
-        if (std::filesystem::exists(terrainPath))
-        {
-            terrainVs.CompileFromFile(terrainPath, "VSMain", ShaderStage::Vertex);
-            terrainPs.CompileFromFile(terrainPath, "PSMain", ShaderStage::Pixel);
-        }
-        else
+        constexpr std::string_view terrainPath = "source/Shaders/Terrain.hlsl";
+        if (!tryLoadShaderStage(terrainPath, "VSMain", ShaderStage::Vertex, terrainVs) ||
+            !tryLoadShaderStage(terrainPath, "PSMain", ShaderStage::Pixel, terrainPs))
         {
             const std::string terrainSource = std::string(s_embeddedSceneBuffers) + s_embeddedVertexShaderStage + s_embeddedTerrainPixelStage;
             terrainVs.CompileFromSource(terrainSource, "EmbeddedTerrain.hlsl", "VSMain", ShaderStage::Vertex);
@@ -157,13 +180,9 @@ namespace Sandbox3D::Renderer
         // Standard mesh shader (source/Shaders/Standard.hlsl)
         Shader standardVs;
         Shader standardPs;
-        const std::filesystem::path standardPath = "source/Shaders/Standard.hlsl";
-        if (std::filesystem::exists(standardPath))
-        {
-            standardVs.CompileFromFile(standardPath, "VSMain", ShaderStage::Vertex);
-            standardPs.CompileFromFile(standardPath, "PSMain", ShaderStage::Pixel);
-        }
-        else
+        constexpr std::string_view standardPath = "source/Shaders/Standard.hlsl";
+        if (!tryLoadShaderStage(standardPath, "VSMain", ShaderStage::Vertex, standardVs) ||
+            !tryLoadShaderStage(standardPath, "PSMain", ShaderStage::Pixel, standardPs))
         {
             const std::string standardSource = std::string(s_embeddedSceneBuffers) + s_embeddedVertexShaderStage + s_embeddedStandardPixelStage;
             standardVs.CompileFromSource(standardSource, "EmbeddedStandard.hlsl", "VSMain", ShaderStage::Vertex);
@@ -188,13 +207,9 @@ namespace Sandbox3D::Renderer
         // Unlit mesh shader (source/Shaders/Unlit.hlsl)
         Shader unlitVs;
         Shader unlitPs;
-        const std::filesystem::path unlitPath = "source/Shaders/Unlit.hlsl";
-        if (std::filesystem::exists(unlitPath))
-        {
-            unlitVs.CompileFromFile(unlitPath, "VSMain", ShaderStage::Vertex);
-            unlitPs.CompileFromFile(unlitPath, "PSMain", ShaderStage::Pixel);
-        }
-        else
+        constexpr std::string_view unlitPath = "source/Shaders/Unlit.hlsl";
+        if (!tryLoadShaderStage(unlitPath, "VSMain", ShaderStage::Vertex, unlitVs) ||
+            !tryLoadShaderStage(unlitPath, "PSMain", ShaderStage::Pixel, unlitPs))
         {
             const std::string unlitSource = std::string(s_embeddedSceneBuffers) + s_embeddedVertexShaderStage + s_embeddedUnlitPixelStage;
             unlitVs.CompileFromSource(unlitSource, "EmbeddedUnlit.hlsl", "VSMain", ShaderStage::Vertex);
@@ -249,12 +264,9 @@ namespace Sandbox3D::Renderer
         // Sky dome / celestial raymarching shader (source/Shaders/Sky.hlsl)
         Shader skyVs;
         Shader skyPs;
-        const std::filesystem::path skyPath = "source/Shaders/Sky.hlsl";
-        if (std::filesystem::exists(skyPath))
-        {
-            skyVs.CompileFromFile(skyPath, "VSMain", ShaderStage::Vertex);
-            skyPs.CompileFromFile(skyPath, "PSMain", ShaderStage::Pixel);
-        }
+        constexpr std::string_view skyPath = "source/Shaders/Sky.hlsl";
+        (void)tryLoadShaderStage(skyPath, "VSMain", ShaderStage::Vertex, skyVs);
+        (void)tryLoadShaderStage(skyPath, "PSMain", ShaderStage::Pixel, skyPs);
 
         if (skyVs.GetBufferSize() > 0 && skyPs.GetBufferSize() > 0)
         {
@@ -282,16 +294,15 @@ namespace Sandbox3D::Renderer
         Shader bloomUpsamplePs;
         Shader luminanceMeterPs;
         Shader exposureAdaptPs;
-        const std::filesystem::path postProcessPath = "source/Shaders/PostProcess.hlsl";
-        if (std::filesystem::exists(postProcessPath))
+        constexpr std::string_view postProcessPath = "source/Shaders/PostProcess.hlsl";
+        if (tryLoadShaderStage(postProcessPath, "VSMain", ShaderStage::Vertex, postProcessVs) &&
+            tryLoadShaderStage(postProcessPath, "PSMain", ShaderStage::Pixel, postProcessPs))
         {
-            postProcessVs.CompileFromFile(postProcessPath, "VSMain", ShaderStage::Vertex);
-            postProcessPs.CompileFromFile(postProcessPath, "PSMain", ShaderStage::Pixel);
-            bloomPrefilterPs.CompileFromFile(postProcessPath, "BloomPrefilterPS", ShaderStage::Pixel);
-            bloomDownsamplePs.CompileFromFile(postProcessPath, "BloomDownsamplePS", ShaderStage::Pixel);
-            bloomUpsamplePs.CompileFromFile(postProcessPath, "BloomUpsamplePS", ShaderStage::Pixel);
-            luminanceMeterPs.CompileFromFile(postProcessPath, "LuminanceMeterPS", ShaderStage::Pixel);
-            exposureAdaptPs.CompileFromFile(postProcessPath, "ExposureAdaptPS", ShaderStage::Pixel);
+            (void)tryLoadShaderStage(postProcessPath, "BloomPrefilterPS", ShaderStage::Pixel, bloomPrefilterPs);
+            (void)tryLoadShaderStage(postProcessPath, "BloomDownsamplePS", ShaderStage::Pixel, bloomDownsamplePs);
+            (void)tryLoadShaderStage(postProcessPath, "BloomUpsamplePS", ShaderStage::Pixel, bloomUpsamplePs);
+            (void)tryLoadShaderStage(postProcessPath, "LuminanceMeterPS", ShaderStage::Pixel, luminanceMeterPs);
+            (void)tryLoadShaderStage(postProcessPath, "ExposureAdaptPS", ShaderStage::Pixel, exposureAdaptPs);
         }
         else
         {
@@ -395,17 +406,18 @@ namespace Sandbox3D::Renderer
             );
         }
 
-        const std::filesystem::path selectionOutlinePath = "source/Shaders/EditorSelectionOutline.hlsl";
-        if (m_offscreenMode && std::filesystem::exists(selectionOutlinePath))
+        constexpr std::string_view selectionOutlinePath = "source/Shaders/EditorSelectionOutline.hlsl";
+        if (m_offscreenMode)
         {
             Shader selectionOutlineVs;
             Shader selectionMaskPs;
             Shader selectionOutlinePs;
-            selectionOutlineVs.CompileFromFile(selectionOutlinePath, "VSMain", ShaderStage::Vertex);
-            selectionMaskPs.CompileFromFile(selectionOutlinePath, "SelectionMaskPS", ShaderStage::Pixel);
-            selectionOutlinePs.CompileFromFile(selectionOutlinePath, "SelectionOutlinePS", ShaderStage::Pixel);
+            const bool loadedSelectionShaders =
+                tryLoadShaderStage(selectionOutlinePath, "VSMain", ShaderStage::Vertex, selectionOutlineVs) &&
+                tryLoadShaderStage(selectionOutlinePath, "SelectionMaskPS", ShaderStage::Pixel, selectionMaskPs) &&
+                tryLoadShaderStage(selectionOutlinePath, "SelectionOutlinePS", ShaderStage::Pixel, selectionOutlinePs);
 
-            if (selectionMaskPs.GetBufferSize() > 0 && selectionOutlineVs.GetBufferSize() > 0 && selectionOutlinePs.GetBufferSize() > 0)
+            if (loadedSelectionShaders)
             {
                 m_selectionMaskPipelineState.Initialise(
                     device,
@@ -482,6 +494,7 @@ namespace Sandbox3D::Renderer
         }
 
         m_cascadedShadowMap.Shutdown();
+        m_skyboxTextureHandle = Engine::AssetHandle<Texture>::Invalid();
         m_skyboxTexture.reset();
         for (auto& mip : m_bloomMips)
         {
@@ -1752,44 +1765,60 @@ namespace Sandbox3D::Renderer
         D3D12_CPU_DESCRIPTOR_HANDLE celestialHandle = m_srvHeap->GetCPUDescriptorHandleForHeapStart();
         celestialHandle.ptr += celestialSrvSlot * m_srvDescriptorSize;
 
-        const std::filesystem::path skyboxPath = "resources/environment/celestial/gaia_dr3_photometry_8k.dds";
-        if (std::filesystem::exists(skyboxPath) && commandQueue)
+        constexpr std::string_view skyboxAssetPath = "environment/celestial/gaia_dr3_photometry_8k.dds";
+        bool hasSkyboxSrv = false;
+
+        if (Engine::Assets::IsInitialised())
         {
-            ComPtr<ID3D12CommandAllocator> uploadAlloc;
-            HR_CHECK(device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&uploadAlloc)));
-
-            ComPtr<ID3D12GraphicsCommandList> uploadCmdList;
-            HR_CHECK(device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, uploadAlloc.Get(), nullptr, IID_PPV_ARGS(&uploadCmdList)));
-
-            ComPtr<ID3D12Resource> staging;
-            m_skyboxTexture = Texture::LoadFromDds(device, uploadCmdList.Get(), skyboxPath, staging, "GaiaDR3Photometry8K");
-
-            if (m_skyboxTexture)
+            m_skyboxTextureHandle = Engine::Assets::Load<Texture>(skyboxAssetPath);
+            if (const Texture* sharedSkybox = Engine::Assets::TryGet(m_skyboxTextureHandle))
             {
-                HR_CHECK(uploadCmdList->Close());
-                ID3D12CommandList* const ppCmdLists[] = { uploadCmdList.Get() };
-                commandQueue->ExecuteCommandLists(1, ppCmdLists);
+                sharedSkybox->CreateShaderResourceView(device, celestialHandle);
+                hasSkyboxSrv = true;
+            }
+        }
+        else
+        {
+            const std::filesystem::path skyboxPath = "resources/environment/celestial/gaia_dr3_photometry_8k.dds";
+            if (std::filesystem::exists(skyboxPath) && commandQueue)
+            {
+                ComPtr<ID3D12CommandAllocator> uploadAlloc;
+                HR_CHECK(device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&uploadAlloc)));
 
-                ComPtr<ID3D12Fence> fence;
-                HR_CHECK(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence)));
-                HR_CHECK(commandQueue->Signal(fence.Get(), 1));
+                ComPtr<ID3D12GraphicsCommandList> uploadCmdList;
+                HR_CHECK(device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, uploadAlloc.Get(), nullptr, IID_PPV_ARGS(&uploadCmdList)));
 
-                HANDLE eventHandle = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-                if (eventHandle)
+                ComPtr<ID3D12Resource> staging;
+                m_skyboxTexture = Texture::LoadFromDds(device, uploadCmdList.Get(), skyboxPath, staging, "GaiaDR3Photometry8K");
+
+                if (m_skyboxTexture)
                 {
-                    if (fence->GetCompletedValue() < 1)
-                    {
-                        HR_CHECK(fence->SetEventOnCompletion(1, eventHandle));
-                        WaitForSingleObject(eventHandle, INFINITE);
-                    }
-                    CloseHandle(eventHandle);
-                }
+                    HR_CHECK(uploadCmdList->Close());
+                    ID3D12CommandList* const ppCmdLists[] = { uploadCmdList.Get() };
+                    commandQueue->ExecuteCommandLists(1, ppCmdLists);
 
-                m_skyboxTexture->CreateShaderResourceView(device, celestialHandle);
+                    ComPtr<ID3D12Fence> fence;
+                    HR_CHECK(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence)));
+                    HR_CHECK(commandQueue->Signal(fence.Get(), 1));
+
+                    HANDLE eventHandle = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+                    if (eventHandle)
+                    {
+                        if (fence->GetCompletedValue() < 1)
+                        {
+                            HR_CHECK(fence->SetEventOnCompletion(1, eventHandle));
+                            WaitForSingleObject(eventHandle, INFINITE);
+                        }
+                        CloseHandle(eventHandle);
+                    }
+
+                    m_skyboxTexture->CreateShaderResourceView(device, celestialHandle);
+                    hasSkyboxSrv = true;
+                }
             }
         }
 
-        if (!m_skyboxTexture)
+        if (!hasSkyboxSrv)
         {
             // Null SRV fallback preventing unbound descriptor faults
             D3D12_SHADER_RESOURCE_VIEW_DESC nullSrvDesc{};

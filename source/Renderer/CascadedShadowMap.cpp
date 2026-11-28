@@ -1,6 +1,7 @@
 // Copyright © 2026 spacegirl65. All Rights Reserved.
 
 #include "CascadedShadowMap.h"
+#include "Engine/Assets.h"
 #include "Shader.h"
 #include "Mesh.h"
 #include "Shaders.h"
@@ -19,17 +20,30 @@ namespace Sandbox3D::Renderer
             return;
         }
 
-        // Compile depth-only vertex shader stage for fast shadow rasterisation
+        // Resolve depth-only vertex shader stage via Engine::Assets when active, with loose and embedded fallbacks
         Shader depthPassVs;
-        const std::filesystem::path shaderPath = "source/Shaders/DepthOnlyPass.hlsl";
-        if (std::filesystem::exists(shaderPath))
+        constexpr std::string_view shaderPath = "source/Shaders/DepthOnlyPass.hlsl";
+        if (Engine::Assets::IsInitialised())
         {
-            depthPassVs.CompileFromFile(shaderPath, "VSMain", ShaderStage::Vertex);
+            const auto handle = Engine::Assets::LoadShader(shaderPath, "VSMain", ShaderStage::Vertex);
+            if (const Shader* cached = Engine::Assets::TryGet(handle))
+            {
+                depthPassVs.LoadFromBytecode(cached->GetBlob());
+            }
         }
-        else
+
+        if (depthPassVs.GetBufferSize() == 0)
         {
-            const std::string shadowSource = std::string(s_embeddedSceneBuffers) + s_embeddedDepthOnlyPassVertexStage;
-            depthPassVs.CompileFromSource(shadowSource, "EmbeddedDepthOnlyPass.hlsl", "VSMain", ShaderStage::Vertex);
+            const std::filesystem::path diskPath(shaderPath);
+            if (!Engine::Assets::IsInitialised() && std::filesystem::exists(diskPath))
+            {
+                depthPassVs.CompileFromFile(diskPath, "VSMain", ShaderStage::Vertex);
+            }
+            else
+            {
+                const std::string shadowSource = std::string(s_embeddedSceneBuffers) + s_embeddedDepthOnlyPassVertexStage;
+                depthPassVs.CompileFromSource(shadowSource, "EmbeddedDepthOnlyPass.hlsl", "VSMain", ShaderStage::Vertex);
+            }
         }
 
         // Construct lightweight depth-only Pipeline State Object with slope-scaled depth bias
