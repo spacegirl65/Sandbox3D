@@ -41,10 +41,10 @@ namespace Sandbox3D::Editor
         constexpr const char* TerminalTitle          = "Terminal";
 
         // Proportions matching the editorial viewport, hierarchy, inspector, resource, and terminal layout
-        constexpr float LeftColumnFraction           = 0.60f;
-        constexpr float TerminalHeightFraction       = 0.25f;
+        constexpr float LeftColumnFraction            = 0.56f;
+        constexpr float TerminalHeightFraction        = 0.33f;
         constexpr float ResourceBrowserHeightFraction = 0.55f;
-        constexpr float InspectorWidthFraction       = 0.50f;
+        constexpr float InspectorWidthFraction        = 0.50f;
 
         constexpr float MenuBarPaddingX              = 12.0f;
         constexpr float MenuBarPaddingY              = 6.0f;
