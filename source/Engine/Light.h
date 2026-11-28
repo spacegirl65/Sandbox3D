@@ -107,10 +107,10 @@ namespace Sandbox3D::Engine
         [[nodiscard]] LightType GetLightType() const noexcept { return m_type; }
         void SetLightType(LightType type) noexcept { m_type = type; }
 
-        // Directional illumination configuration
+        // Directional illumination configuration (derived from object rotation)
         void SetDirection(const Vec3& direction) noexcept;
-        [[nodiscard]] const Vec4& GetDirection() const noexcept { return m_direction; }
-        [[nodiscard]] Vec3 GetDirection3() const noexcept { return Vec3(m_direction.x, m_direction.y, m_direction.z); }
+        [[nodiscard]] Vec4 GetDirection() const noexcept;
+        [[nodiscard]] Vec3 GetDirection3() const noexcept;
 
         // Colour and intensity configuration
         void SetColor(const Vec4& color) noexcept { m_color = color; }
@@ -162,7 +162,6 @@ namespace Sandbox3D::Engine
     private:
         LightType m_type{ LightType::Directional };
         uint32_t  m_channelMask{ LightChannel::All };
-        Vec4      m_direction{ -0.577f, -0.707f, -0.408f, 0.0f };
         Vec4      m_color{ 0.9f, 0.9f, 0.95f, 1.0f };
         Vec4      m_ambient{ 0.2f, 0.2f, 0.25f, 1.0f };
         float     m_colourTemperature{ 6500.0f };

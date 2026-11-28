@@ -12,6 +12,8 @@ namespace Sandbox3D::Engine
     Light::Light(std::string_view name)
         : Base(name)
     {
+        constexpr Vec3 defaultDirection(-0.577f, -0.707f, -0.408f);
+        SetDirection(defaultDirection);
     }
 
     Light::Light(
@@ -127,7 +129,33 @@ namespace Sandbox3D::Engine
     void Light::SetDirection(const Vec3& direction) noexcept
     {
         const Vec3 normDir = direction.Normalised();
-        m_direction = Vec4(normDir.x, normDir.y, normDir.z, 0.0f);
+        if (normDir.IsZero())
+        {
+            return;
+        }
+
+        const Vec3D forward(
+            static_cast<double>(normDir.x),
+            static_cast<double>(normDir.y),
+            static_cast<double>(normDir.z)
+        );
+        SetWorldMatrix(Maths::Mat4x4D::World(GetPosition(), forward, Vec3D::Up()));
+    }
+
+    Vec4 Light::GetDirection() const noexcept
+    {
+        const Vec3 dir = GetDirection3();
+        return Vec4(dir.x, dir.y, dir.z, 0.0f);
+    }
+
+    Vec3 Light::GetDirection3() const noexcept
+    {
+        const Vec3D forward = m_worldMatrix.Forward();
+        return Vec3(
+            static_cast<float>(forward.x),
+            static_cast<float>(forward.y),
+            static_cast<float>(forward.z)
+        );
     }
 
     void Light::SetSpotAngles(float innerAngleRad, float outerAngleRad) noexcept
@@ -218,8 +246,9 @@ namespace Sandbox3D::Engine
         {
         case LightType::Directional:
         {
+            const Vec3 dir = GetDirection3();
             gpu.position    = Vec4(0.0f, 0.0f, 0.0f, 0.0f);
-            gpu.direction   = Vec4(m_direction.x, m_direction.y, m_direction.z, packedTypeAndChannels);
+            gpu.direction   = Vec4(dir.x, dir.y, dir.z, packedTypeAndChannels);
             gpu.color       = Vec4(m_color.x, m_color.y, m_color.z, m_intensity);
             gpu.attenuation = Vec4(1.0f, 0.0f, 0.0f, 0.0f);
             break;
@@ -241,13 +270,14 @@ namespace Sandbox3D::Engine
         case LightType::Spot:
         {
             const Vec3D relPos = GetPosition() - cameraPosition;
+            const Vec3 dir     = GetDirection3();
             gpu.position    = Vec4(
                 static_cast<float>(relPos.x),
                 static_cast<float>(relPos.y),
                 static_cast<float>(relPos.z),
                 m_range
             );
-            gpu.direction   = Vec4(m_direction.x, m_direction.y, m_direction.z, packedTypeAndChannels);
+            gpu.direction   = Vec4(dir.x, dir.y, dir.z, packedTypeAndChannels);
             gpu.color       = Vec4(m_color.x, m_color.y, m_color.z, m_intensity);
             gpu.attenuation = Vec4(
                 m_attenuation.x,
