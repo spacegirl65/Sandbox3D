@@ -510,6 +510,7 @@ namespace Sandbox3D::Editor
         ImGuiIO& io = ImGui::GetIO();
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
         io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+        io.ConfigDragClickToInputText = true;
         io.IniFilename = nullptr;
 
         const UINT windowDpi = GetDpiForWindow(m_window->GetHwnd());
