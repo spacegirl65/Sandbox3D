@@ -1,10 +1,10 @@
 // Copyright © 2026 spacegirl65. All Rights Reserved.
 
 #include "Texture.h"
+#include "Engine/Assets/MappedFile.h"
 
 #include <algorithm>
 #include <cstring>
-#include <fstream>
 #include <stdexcept>
 #include <vector>
 
@@ -444,28 +444,19 @@ namespace Sandbox3D::Renderer
             throw std::invalid_argument("Device and command list pointers must be valid when loading a texture.");
         }
 
-        std::ifstream file(filePath, std::ios::binary | std::ios::ate);
-        if (!file.is_open())
+        const Engine::MappedFile mapped(filePath);
+        if (!mapped.IsOpen())
         {
             throw std::runtime_error(std::format("Failed to open DDS texture file at path: {}", filePath.string()));
         }
 
-        const std::streamsize fileSize = file.tellg();
-        file.seekg(0, std::ios::beg);
-
-        if (fileSize < static_cast<std::streamsize>(sizeof(uint32_t) + sizeof(DdsHeader)))
+        if (mapped.Size() < sizeof(uint32_t) + sizeof(DdsHeader))
         {
             throw std::runtime_error(std::format("DDS file is truncated or corrupted: {}", filePath.string()));
         }
 
-        std::vector<std::byte> fileData(static_cast<size_t>(fileSize));
-        if (!file.read(reinterpret_cast<char*>(fileData.data()), fileSize))
-        {
-            throw std::runtime_error(std::format("Failed to read DDS file bytes: {}", filePath.string()));
-        }
-
         const std::string resolvedDebugName = debugName.empty() ? filePath.stem().string() : std::string(debugName);
-        return LoadFromDdsMemory(device, commandList, fileData, outStagingBuffer, resolvedDebugName);
+        return LoadFromDdsMemory(device, commandList, mapped.Bytes(), outStagingBuffer, resolvedDebugName);
     }
 
     std::shared_ptr<Texture> Texture::Create2D(

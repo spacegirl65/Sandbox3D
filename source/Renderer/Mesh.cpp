@@ -1,6 +1,7 @@
 // Copyright © 2026 spacegirl65. All Rights Reserved.
 
 #include "Mesh.h"
+#include "Engine/Assets/MappedFile.h"
 
 #include <cstring>
 #include <filesystem>
@@ -142,26 +143,13 @@ namespace Sandbox3D::Renderer
         MeshFileHeader* outHeader
     )
     {
-        std::ifstream file(std::string(filePath), std::ios::binary | std::ios::ate);
-        if (!file.is_open())
+        const Engine::MappedFile mapped(std::filesystem::path{ filePath });
+        if (!mapped.IsOpen() || mapped.Size() < sizeof(MeshFileHeader))
         {
             return nullptr;
         }
 
-        const std::streamsize fileSize = file.tellg();
-        if (fileSize < static_cast<std::streamsize>(sizeof(MeshFileHeader)))
-        {
-            return nullptr;
-        }
-
-        file.seekg(0, std::ios::beg);
-        std::vector<std::byte> fileBytes(static_cast<size_t>(fileSize));
-        if (!file.read(reinterpret_cast<char*>(fileBytes.data()), fileSize))
-        {
-            return nullptr;
-        }
-
-        return LoadFromMemory(device, fileBytes, filePath, outHeader);
+        return LoadFromMemory(device, mapped.Bytes(), filePath, outHeader);
     }
 
     bool Mesh::SaveToFile(
