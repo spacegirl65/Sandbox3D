@@ -178,15 +178,15 @@ namespace Sandbox3D
             // Configure Yorkshire Dales terrain surface material biomes and stage PBR textures into GPU descriptor table
             if (device && commandQueue && m_terrain)
             {
-                auto terrainMaterial = std::make_shared<Engine::Terrain::TerrainMaterial>("resources/environment/terrain/textures");
+                auto terrainMaterial = std::make_shared<Engine::Terrain::TerrainMaterial>();
 
                 // Clover and grazed pasture meadow
                 terrainMaterial->AddPrimaryLayer(Engine::Terrain::TerrainLayer{
                     .name             = "Meadow",
                     .assetId          = "1",
-                    .albedoHeightFile = "uncut_grass_1_albedo_height.dds",
-                    .normalFile       = "uncut_grass_1_normal.dds",
-                    .ormFile          = "uncut_grass_1_orm.dds",
+                    .albedoHeightPath = "environment/terrain/textures/uncut_grass_1_albedo_height.dds",
+                    .normalPath       = "environment/terrain/textures/uncut_grass_1_normal.dds",
+                    .ormPath          = "environment/terrain/textures/uncut_grass_1_orm.dds",
                     .uvScale          = 0.50f
                 });
 
@@ -194,9 +194,9 @@ namespace Sandbox3D
                 terrainMaterial->AddPrimaryLayer(Engine::Terrain::TerrainLayer{
                     .name             = "MidSlope",
                     .assetId          = "1",
-                    .albedoHeightFile = "wild_grass_1_albedo_height.dds",
-                    .normalFile       = "wild_grass_1_normal.dds",
-                    .ormFile          = "wild_grass_1_orm.dds",
+                    .albedoHeightPath = "environment/terrain/textures/wild_grass_1_albedo_height.dds",
+                    .normalPath       = "environment/terrain/textures/wild_grass_1_normal.dds",
+                    .ormPath          = "environment/terrain/textures/wild_grass_1_orm.dds",
                     .uvScale          = 0.50f
                 });
 
@@ -204,9 +204,9 @@ namespace Sandbox3D
                 terrainMaterial->AddPrimaryLayer(Engine::Terrain::TerrainLayer{
                     .name             = "Plateau",
                     .assetId          = "2",
-                    .albedoHeightFile = "wild_grass_2_albedo_height.dds",
-                    .normalFile       = "wild_grass_2_normal.dds",
-                    .ormFile          = "wild_grass_2_orm.dds",
+                    .albedoHeightPath = "environment/terrain/textures/wild_grass_2_albedo_height.dds",
+                    .normalPath       = "environment/terrain/textures/wild_grass_2_normal.dds",
+                    .ormPath          = "environment/terrain/textures/wild_grass_2_orm.dds",
                     .uvScale          = 0.50f
                 });
 
@@ -214,9 +214,9 @@ namespace Sandbox3D
                 terrainMaterial->AddPrimaryLayer(Engine::Terrain::TerrainLayer{
                     .name             = "DryThatch",
                     .assetId          = "1",
-                    .albedoHeightFile = "grass_dried_1_albedo_height.dds",
-                    .normalFile       = "grass_dried_1_normal.dds",
-                    .ormFile          = "grass_dried_1_orm.dds",
+                    .albedoHeightPath = "environment/terrain/textures/grass_dried_1_albedo_height.dds",
+                    .normalPath       = "environment/terrain/textures/grass_dried_1_normal.dds",
+                    .ormPath          = "environment/terrain/textures/grass_dried_1_orm.dds",
                     .uvScale          = 0.50f
                 });
 
@@ -224,9 +224,9 @@ namespace Sandbox3D
                 terrainMaterial->AddPrimaryLayer(Engine::Terrain::TerrainLayer{
                     .name             = "RockCliff",
                     .assetId          = "1",
-                    .albedoHeightFile = "rock_cliff_1_albedo_height.dds",
-                    .normalFile       = "rock_cliff_1_normal.dds",
-                    .ormFile          = "rock_cliff_1_orm.dds",
+                    .albedoHeightPath = "environment/terrain/textures/rock_cliff_1_albedo_height.dds",
+                    .normalPath       = "environment/terrain/textures/rock_cliff_1_normal.dds",
+                    .ormPath          = "environment/terrain/textures/rock_cliff_1_orm.dds",
                     .uvScale          = 0.50f
                 });
 
@@ -234,9 +234,9 @@ namespace Sandbox3D
                 terrainMaterial->AddAlternativeLayer(Engine::Terrain::TerrainLayer{
                     .name             = "AltMeadow",
                     .assetId          = "2",
-                    .albedoHeightFile = "uncut_grass_2_albedo_height.dds",
-                    .normalFile       = "uncut_grass_2_normal.dds",
-                    .ormFile          = "uncut_grass_2_orm.dds",
+                    .albedoHeightPath = "environment/terrain/textures/uncut_grass_2_albedo_height.dds",
+                    .normalPath       = "environment/terrain/textures/uncut_grass_2_normal.dds",
+                    .ormPath          = "environment/terrain/textures/uncut_grass_2_orm.dds",
                     .uvScale          = 0.50f
                 });
 
@@ -244,9 +244,9 @@ namespace Sandbox3D
                 terrainMaterial->AddAlternativeLayer(Engine::Terrain::TerrainLayer{
                     .name             = "AltMidSlope",
                     .assetId          = "3",
-                    .albedoHeightFile = "wild_grass_3_albedo_height.dds",
-                    .normalFile       = "wild_grass_3_normal.dds",
-                    .ormFile          = "wild_grass_3_orm.dds",
+                    .albedoHeightPath = "environment/terrain/textures/wild_grass_3_albedo_height.dds",
+                    .normalPath       = "environment/terrain/textures/wild_grass_3_normal.dds",
+                    .ormPath          = "environment/terrain/textures/wild_grass_3_orm.dds",
                     .uvScale          = 0.50f
                 });
 
@@ -254,9 +254,9 @@ namespace Sandbox3D
                 terrainMaterial->AddAlternativeLayer(Engine::Terrain::TerrainLayer{
                     .name             = "AltPlateau",
                     .assetId          = "4",
-                    .albedoHeightFile = "wild_grass_4_albedo_height.dds",
-                    .normalFile       = "wild_grass_4_normal.dds",
-                    .ormFile          = "wild_grass_4_orm.dds",
+                    .albedoHeightPath = "environment/terrain/textures/wild_grass_4_albedo_height.dds",
+                    .normalPath       = "environment/terrain/textures/wild_grass_4_normal.dds",
+                    .ormPath          = "environment/terrain/textures/wild_grass_4_orm.dds",
                     .uvScale          = 0.50f
                 });
 

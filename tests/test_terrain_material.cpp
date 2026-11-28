@@ -1,11 +1,12 @@
 // Copyright © 2026 spacegirl65. All Rights Reserved.
 
-#include "Engine/TerrainMaterial.h"
+#include "Engine/Terrain/TerrainMaterial.h"
 #include "Renderer/DxCheck.h"
 
 #include <cassert>
 #include <d3d12.h>
 #include <dxgi1_6.h>
+#include <fstream>
 #include <iostream>
 #include <vector>
 #include <wrl/client.h>
@@ -20,29 +21,73 @@ int main()
 {
     std::cout << "=== Running TerrainMaterial & TerrainLayer Verification ===\n\n";
 
-    // Test 1: Layer configuration and defaults
-    std::cout << "[Test 1] Verifying default biome layer definitions...\n";
-    Engine::TerrainMaterial material;
+    std::cout << "[Test] Verifying logical asset path biome layer configuration...\n";
+    Engine::Terrain::TerrainMaterial material;
+    material.AddPrimaryLayer(Engine::Terrain::TerrainLayer{
+        .name             = "Meadow",
+        .assetId          = "1",
+        .albedoHeightPath = "environment/terrain/textures/uncut_grass_1_albedo_height.dds",
+        .normalPath       = "environment/terrain/textures/uncut_grass_1_normal.dds",
+        .ormPath          = "environment/terrain/textures/uncut_grass_1_orm.dds"
+    });
+    material.AddPrimaryLayer(Engine::Terrain::TerrainLayer{
+        .name             = "MidSlope",
+        .assetId          = "1",
+        .albedoHeightPath = "environment/terrain/textures/wild_grass_1_albedo_height.dds",
+        .normalPath       = "environment/terrain/textures/wild_grass_1_normal.dds",
+        .ormPath          = "environment/terrain/textures/wild_grass_1_orm.dds"
+    });
+    material.AddPrimaryLayer(Engine::Terrain::TerrainLayer{
+        .name             = "Plateau",
+        .assetId          = "2",
+        .albedoHeightPath = "environment/terrain/textures/wild_grass_2_albedo_height.dds",
+        .normalPath       = "environment/terrain/textures/wild_grass_2_normal.dds",
+        .ormPath          = "environment/terrain/textures/wild_grass_2_orm.dds"
+    });
+    material.AddPrimaryLayer(Engine::Terrain::TerrainLayer{
+        .name             = "DryThatch",
+        .assetId          = "1",
+        .albedoHeightPath = "environment/terrain/textures/grass_dried_1_albedo_height.dds",
+        .normalPath       = "environment/terrain/textures/grass_dried_1_normal.dds",
+        .ormPath          = "environment/terrain/textures/grass_dried_1_orm.dds"
+    });
+    material.AddPrimaryLayer(Engine::Terrain::TerrainLayer{
+        .name             = "RockCliff",
+        .assetId          = "1",
+        .albedoHeightPath = "environment/terrain/textures/rock_cliff_1_albedo_height.dds",
+        .normalPath       = "environment/terrain/textures/rock_cliff_1_normal.dds",
+        .ormPath          = "environment/terrain/textures/rock_cliff_1_orm.dds"
+    });
+
+    material.AddAlternativeLayer(Engine::Terrain::TerrainLayer{
+        .name             = "AltMeadow",
+        .assetId          = "2",
+        .albedoHeightPath = "environment/terrain/textures/uncut_grass_2_albedo_height.dds",
+        .normalPath       = "environment/terrain/textures/uncut_grass_2_normal.dds",
+        .ormPath          = "environment/terrain/textures/uncut_grass_2_orm.dds"
+    });
+    material.AddAlternativeLayer(Engine::Terrain::TerrainLayer{
+        .name             = "AltMidSlope",
+        .assetId          = "3",
+        .albedoHeightPath = "environment/terrain/textures/wild_grass_3_albedo_height.dds",
+        .normalPath       = "environment/terrain/textures/wild_grass_3_normal.dds",
+        .ormPath          = "environment/terrain/textures/wild_grass_3_orm.dds"
+    });
+    material.AddAlternativeLayer(Engine::Terrain::TerrainLayer{
+        .name             = "AltPlateau",
+        .assetId          = "4",
+        .albedoHeightPath = "environment/terrain/textures/wild_grass_4_albedo_height.dds",
+        .normalPath       = "environment/terrain/textures/wild_grass_4_normal.dds",
+        .ormPath          = "environment/terrain/textures/wild_grass_4_orm.dds"
+    });
+
     assert(material.GetPrimaryLayers().size() == 5);
     assert(material.GetAlternativeLayers().size() == 3);
     assert(material.GetTotalLayerCount() == 8);
-    assert(Engine::TerrainMaterial::RequiredDescriptorCount == 24);
+    assert(Engine::Terrain::TerrainMaterial::RequiredDescriptorCount == 24);
+    std::cout << "  Passed: 5 primary and 3 alternative biome layers configured via logical paths.\n";
 
-    const auto primaryLayers = material.GetPrimaryLayers();
-    assert(primaryLayers[0].name == "Meadow" && primaryLayers[0].assetId == "1");
-    assert(primaryLayers[1].name == "MidSlope" && primaryLayers[1].assetId == "1");
-    assert(primaryLayers[2].name == "Plateau" && primaryLayers[2].assetId == "2");
-    assert(primaryLayers[3].name == "DryThatch" && primaryLayers[3].assetId == "1");
-    assert(primaryLayers[4].name == "RockCliff" && primaryLayers[4].assetId == "1");
-
-    const auto altLayers = material.GetAlternativeLayers();
-    assert(altLayers[0].name == "AltMeadow" && altLayers[0].assetId == "2");
-    assert(altLayers[1].name == "AltMidSlope" && altLayers[1].assetId == "3");
-    assert(altLayers[2].name == "AltPlateau" && altLayers[2].assetId == "4");
-    std::cout << "  Passed: 5 primary and 3 alternative biome layers correctly initialized.\n";
-
-    // Test 2: D3D12 device and descriptor heap staging
-    std::cout << "[Test 2] Verifying GPU descriptor heap staging and texture loading...\n";
+    std::cout << "[Test] Verifying custom memory-span TextureResolver and SRV staging...\n";
     ComPtr<IDXGIFactory4> factory;
     HR_CHECK(CreateDXGIFactory2(0, IID_PPV_ARGS(&factory)));
 
@@ -72,35 +117,39 @@ int main()
     ComPtr<ID3D12CommandQueue> queue;
     HR_CHECK(device->CreateCommandQueue(&queueDesc, IID_PPV_ARGS(&queue)));
 
-    ComPtr<ID3D12CommandAllocator> allocator;
-    HR_CHECK(device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&allocator)));
+    size_t resolverInvocations = 0;
+    material.SetTextureResolver([&resolverInvocations](
+        ID3D12Device* dev,
+        ID3D12GraphicsCommandList* cmdList,
+        std::string_view logicalPath,
+        std::vector<ComPtr<ID3D12Resource>>& outStagingBuffers) -> std::shared_ptr<Renderer::Texture>
+    {
+        ++resolverInvocations;
+        const std::string diskPath = "resources/" + std::string(logicalPath);
+        std::ifstream stream(diskPath, std::ios::binary | std::ios::ate);
+        if (!stream.is_open())
+        {
+            return nullptr;
+        }
+        std::vector<std::byte> bytes(static_cast<size_t>(stream.tellg()));
+        stream.seekg(0, std::ios::beg);
+        stream.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
 
-    ComPtr<ID3D12GraphicsCommandList> cmdList;
-    HR_CHECK(device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, allocator.Get(), nullptr, IID_PPV_ARGS(&cmdList)));
+        ComPtr<ID3D12Resource> staging;
+        auto tex = Renderer::Texture::LoadFromDdsMemory(dev, cmdList, bytes, staging, logicalPath);
+        if (tex)
+        {
+            outStagingBuffers.push_back(staging);
+        }
+        return tex;
+    });
 
-    // Allocate test SRV descriptor heap
-    D3D12_DESCRIPTOR_HEAP_DESC heapDesc{};
-    heapDesc.NumDescriptors = 48;
-    heapDesc.Type           = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
-    heapDesc.Flags          = D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE;
-    ComPtr<ID3D12DescriptorHeap> srvHeap;
-    HR_CHECK(device->CreateDescriptorHeap(&heapDesc, IID_PPV_ARGS(&srvHeap)));
-    const uint32_t descriptorSize = device->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-
-    std::vector<ComPtr<ID3D12Resource>> stagingBuffers;
-    const bool success = material.Load(
-        device.Get(),
-        cmdList.Get(),
-        srvHeap->GetCPUDescriptorHandleForHeapStart(),
-        descriptorSize,
-        stagingBuffers
-    );
-
+    const bool success = material.Load(device.Get(), queue.Get());
     assert(success);
     assert(material.IsLoaded());
     assert(material.GetLoadedTextureCount() == 24);
+    assert(resolverInvocations == 24);
 
-    // Verify all primary layers have valid GPU textures assigned
     for (const auto& layer : material.GetPrimaryLayers())
     {
         assert(layer.albedoHeight != nullptr);
@@ -108,7 +157,6 @@ int main()
         assert(layer.orm != nullptr);
     }
 
-    // Verify all alternative layers have valid GPU textures assigned
     for (const auto& layer : material.GetAlternativeLayers())
     {
         assert(layer.albedoHeight != nullptr);
@@ -116,23 +164,7 @@ int main()
         assert(layer.orm != nullptr);
     }
 
-    HR_CHECK(cmdList->Close());
-    ID3D12CommandList* lists[] = { cmdList.Get() };
-    queue->ExecuteCommandLists(1, lists);
-
-    ComPtr<ID3D12Fence> fence;
-    HR_CHECK(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence)));
-    HR_CHECK(queue->Signal(fence.Get(), 1));
-    HANDLE event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    if (event)
-    {
-        HR_CHECK(fence->SetEventOnCompletion(1, event));
-        WaitForSingleObject(event, INFINITE);
-        CloseHandle(event);
-    }
-
-    std::cout << "  Passed: All 24 composite biome textures loaded and bound into SRV heap slots.\n";
+    std::cout << "  Passed: All 24 composite biome textures resolved via TextureResolver and staged into SRV heap.\n";
     std::cout << "\n>>> All TerrainMaterial Verification Tests PASSED Successfully! <<<\n";
     return 0;
 }
-

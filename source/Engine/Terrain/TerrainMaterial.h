@@ -8,7 +8,7 @@
 
 #include <d3d12.h>
 #include <wrl/client.h>
-#include <filesystem>
+#include <functional>
 #include <memory>
 #include <span>
 #include <string_view>
@@ -25,14 +25,24 @@ namespace Sandbox3D::Engine::Terrain
     class TerrainMaterial : public Renderer::Material
     {
     public:
+        // Callback resolving a logical texture asset path into a GPU Texture instance
+        using TextureResolver = std::function<std::shared_ptr<Renderer::Texture>(
+            ID3D12Device* device,
+            ID3D12GraphicsCommandList* commandList,
+            std::string_view logicalPath,
+            std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>>& outStagingBuffers
+        )>;
+
         TerrainMaterial();
-        explicit TerrainMaterial(std::filesystem::path texturesDirectory);
         ~TerrainMaterial() override = default;
 
         TerrainMaterial(const TerrainMaterial&) = delete;
         TerrainMaterial& operator=(const TerrainMaterial&) = delete;
         TerrainMaterial(TerrainMaterial&&) noexcept = default;
         TerrainMaterial& operator=(TerrainMaterial&&) noexcept = default;
+
+        // Configures a custom texture asset resolver (used by Engine::Assets or archive loaders)
+        void SetTextureResolver(TextureResolver resolver) noexcept { m_textureResolver = std::move(resolver); }
 
         // Adds or overrides a primary biome layer
         void AddPrimaryLayer(TerrainLayer layer);
@@ -106,9 +116,6 @@ namespace Sandbox3D::Engine::Terrain
         [[nodiscard]] size_t GetLoadedTextureCount() const noexcept { return m_loadedTextures.size(); }
         [[nodiscard]] bool IsLoaded() const noexcept { return m_isLoaded; }
 
-        [[nodiscard]] const std::filesystem::path& GetTexturesDirectory() const noexcept { return m_texturesDir; }
-        void SetTexturesDirectory(std::filesystem::path dir) noexcept { m_texturesDir = std::move(dir); }
-
         static constexpr uint32_t RequiredDescriptorCount = 24;
         static constexpr uint32_t TotalDescriptorCount    = 48;
 
@@ -120,15 +127,16 @@ namespace Sandbox3D::Engine::Terrain
             ORM
         };
 
-        std::shared_ptr<Renderer::Texture> LoadOrCreateFallback(
+        std::shared_ptr<Renderer::Texture> ResolveOrCreateFallback(
             ID3D12Device* device,
             ID3D12GraphicsCommandList* commandList,
-            const std::string& filename,
+            std::string_view logicalPath,
+            const std::shared_ptr<Renderer::Texture>& preloadedTexture,
             MapType type,
             std::vector<Microsoft::WRL::ComPtr<ID3D12Resource>>& outStagingBuffers
         );
 
-        std::filesystem::path                           m_texturesDir{ "resources/environment/terrain/textures" };
+        TextureResolver                                 m_textureResolver;
         std::vector<TerrainLayer>                       m_primaryLayers;
         std::vector<TerrainLayer>                       m_altLayers;
         std::vector<std::shared_ptr<Renderer::Texture>> m_loadedTextures;

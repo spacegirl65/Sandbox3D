@@ -5,6 +5,7 @@
 #include "Renderer/DxCheck.h"
 #include "Renderer/Renderer.h"
 
+#include <filesystem>
 #include <iostream>
 #include <vector>
 
@@ -12,9 +13,61 @@ namespace Sandbox3D::Engine::Terrain
 {
     using Microsoft::WRL::ComPtr;
 
+    namespace
+    {
+        std::shared_ptr<Renderer::Texture> DefaultLogicalPathResolver(
+            ID3D12Device* device,
+            ID3D12GraphicsCommandList* commandList,
+            std::string_view logicalPath,
+            std::vector<ComPtr<ID3D12Resource>>& outStagingBuffers
+        )
+        {
+            if (logicalPath.empty())
+            {
+                return nullptr;
+            }
+
+            constexpr std::string_view resourcesPrefix = "resources/";
+            const std::filesystem::path candidatePath = logicalPath.starts_with(resourcesPrefix)
+                ? std::filesystem::path(logicalPath)
+                : (std::filesystem::path("resources") / logicalPath);
+
+            if (!std::filesystem::exists(candidatePath))
+            {
+                std::wcout << L"[TerrainMaterial] Notice: Texture not found: " << candidatePath.wstring()
+                           << L", generating fallback.\n";
+                return nullptr;
+            }
+
+            try
+            {
+                ComPtr<ID3D12Resource> staging;
+                auto texture = Renderer::Texture::LoadFromDds(
+                    device,
+                    commandList,
+                    candidatePath,
+                    staging,
+                    candidatePath.stem().string()
+                );
+                if (texture)
+                {
+                    outStagingBuffers.push_back(staging);
+                    std::wcout << L"[TerrainMaterial] Loaded texture: " << candidatePath.filename().wstring() << L"\n";
+                    return texture;
+                }
+            }
+            catch (const std::exception& e)
+            {
+                std::wcout << L"[TerrainMaterial] Warning: Failed to load " << candidatePath.filename().wstring()
+                           << L" (" << e.what() << L"), using fallback.\n";
+            }
+
+            return nullptr;
+        }
+    }
+
     TerrainMaterial::TerrainMaterial()
         : Renderer::Material("TerrainMaterial")
-        , m_texturesDir("resources/environment/terrain/textures")
     {
         SetShaderName("Terrain");
         SetLightChannels(LightChannel::Terrain);
@@ -22,12 +75,6 @@ namespace Sandbox3D::Engine::Terrain
         SetRoughness(0.85f);
         SetMetallic(0.0f);
         SetSpecular(0.2f);
-    }
-
-    TerrainMaterial::TerrainMaterial(std::filesystem::path texturesDirectory)
-        : TerrainMaterial()
-    {
-        m_texturesDir = std::move(texturesDirectory);
     }
 
     void TerrainMaterial::AddPrimaryLayer(TerrainLayer layer)
@@ -63,65 +110,56 @@ namespace Sandbox3D::Engine::Terrain
         return true;
     }
 
-    std::shared_ptr<Renderer::Texture> TerrainMaterial::LoadOrCreateFallback(
+    std::shared_ptr<Renderer::Texture> TerrainMaterial::ResolveOrCreateFallback(
         ID3D12Device* device,
         ID3D12GraphicsCommandList* commandList,
-        const std::string& filename,
+        std::string_view logicalPath,
+        const std::shared_ptr<Renderer::Texture>& preloadedTexture,
         MapType type,
         std::vector<ComPtr<ID3D12Resource>>& outStagingBuffers
     )
     {
-        if (!filename.empty())
+        if (preloadedTexture)
         {
-            const auto fullPath = m_texturesDir / filename;
-            if (std::filesystem::exists(fullPath))
+            return preloadedTexture;
+        }
+
+        if (!logicalPath.empty())
+        {
+            const TextureResolver activeResolver = m_textureResolver ? m_textureResolver : DefaultLogicalPathResolver;
+            if (auto resolved = activeResolver(device, commandList, logicalPath, outStagingBuffers))
             {
-                try
-                {
-                    ComPtr<ID3D12Resource> staging;
-                    auto texture = Renderer::Texture::LoadFromDds(device, commandList, fullPath, staging, filename);
-                    if (texture)
-                    {
-                        outStagingBuffers.push_back(staging);
-                        std::wcout << L"[TerrainMaterial] Loaded texture: " << fullPath.filename().wstring() << L"\n";
-                        return texture;
-                    }
-                }
-                catch (const std::exception& e)
-                {
-                    std::wcout << L"[TerrainMaterial] Warning: Failed to load " << fullPath.filename().wstring()
-                               << L" (" << e.what() << L"), using fallback.\n";
-                }
-            }
-            else
-            {
-                std::wcout << L"[TerrainMaterial] Notice: Texture not found: " << fullPath.filename().wstring()
-                           << L", generating fallback.\n";
+                return resolved;
             }
         }
 
         // Generate 1x1 fallback pixel appropriate for map type
-        uint32_t fallbackPixel = 0xFFFFFFFF;
+        constexpr uint32_t whiteAlbedoHeightPixel = 0xFFFFFFFFu;
+        constexpr uint32_t flatTangentNormalPixel = 0xFFFF8080u;
+        constexpr uint32_t neutralOrmPixel        = 0xFF0080FFu;
+
+        uint32_t fallbackPixel = whiteAlbedoHeightPixel;
         switch (type)
         {
         case MapType::AlbedoHeight:
-            fallbackPixel = 0xFFFFFFFF; // Plain white (RGB = 1.0, A = 1.0)
+            fallbackPixel = whiteAlbedoHeightPixel;
             break;
         case MapType::Normal:
-            fallbackPixel = 0xFFFF8080; // (0.5, 0.5, 1.0, 1.0) flat surface normal in tangent space
+            fallbackPixel = flatTangentNormalPixel;
             break;
         case MapType::ORM:
-            fallbackPixel = 0xFF0080FF; // R = 255 (AO=1.0), G = 128 (Rough=0.5), B = 0 (Metallic=0.0), A = 255
+            fallbackPixel = neutralOrmPixel;
             break;
         }
 
         ComPtr<ID3D12Resource> staging;
+        constexpr uint32_t fallbackDimension = 1u;
         auto fallbackTexture = Renderer::Texture::Create2D(
             device,
             commandList,
             &fallbackPixel,
-            1,
-            1,
+            fallbackDimension,
+            fallbackDimension,
             DXGI_FORMAT_R8G8B8A8_UNORM,
             staging,
             "TerrainFallbackTexture"
@@ -148,7 +186,7 @@ namespace Sandbox3D::Engine::Terrain
 
         struct MapSlotDesc
         {
-            std::string filename;
+            std::string logicalPath;
             MapType     type;
             std::shared_ptr<Renderer::Texture>* targetPtr;
         };
@@ -159,35 +197,42 @@ namespace Sandbox3D::Engine::Terrain
         // Primary composite maps: 5 layers x 3 maps = 15 descriptors (slots 0..14, registers t1..t15)
         for (auto& layer : m_primaryLayers)
         {
-            slots.push_back({ layer.albedoHeightFile, MapType::AlbedoHeight, &layer.albedoHeight });
-            slots.push_back({ layer.normalFile,       MapType::Normal,       &layer.normal });
-            slots.push_back({ layer.ormFile,          MapType::ORM,          &layer.orm });
+            slots.push_back({ layer.albedoHeightPath, MapType::AlbedoHeight, &layer.albedoHeight });
+            slots.push_back({ layer.normalPath,       MapType::Normal,       &layer.normal });
+            slots.push_back({ layer.ormPath,          MapType::ORM,          &layer.orm });
         }
 
         // Alternative composite maps: 3 layers x 3 maps = 9 descriptors (slots 15..23, registers t16..t24)
         for (auto& layer : m_altLayers)
         {
-            slots.push_back({ layer.albedoHeightFile, MapType::AlbedoHeight, &layer.albedoHeight });
-            slots.push_back({ layer.normalFile,       MapType::Normal,       &layer.normal });
-            slots.push_back({ layer.ormFile,          MapType::ORM,          &layer.orm });
+            slots.push_back({ layer.albedoHeightPath, MapType::AlbedoHeight, &layer.albedoHeight });
+            slots.push_back({ layer.normalPath,       MapType::Normal,       &layer.normal });
+            slots.push_back({ layer.ormPath,          MapType::ORM,          &layer.orm });
         }
+
+        constexpr size_t mapsPerLayer = 3;
 
         // Bind composite slots into the descriptor heap, filling any unassigned slots with fallbacks
         for (size_t i = 0; i < RequiredDescriptorCount; ++i)
         {
-            std::string filename;
+            std::string_view logicalPath;
             MapType type = MapType::AlbedoHeight;
             std::shared_ptr<Renderer::Texture>* targetPtr = nullptr;
+            std::shared_ptr<Renderer::Texture> preloaded;
 
             if (i < slots.size())
             {
-                filename  = slots[i].filename;
-                type      = slots[i].type;
-                targetPtr = slots[i].targetPtr;
+                logicalPath = slots[i].logicalPath;
+                type        = slots[i].type;
+                targetPtr   = slots[i].targetPtr;
+                if (targetPtr)
+                {
+                    preloaded = *targetPtr;
+                }
             }
             else
             {
-                switch (i % 3)
+                switch (i % mapsPerLayer)
                 {
                 case 0: type = MapType::AlbedoHeight; break;
                 case 1: type = MapType::Normal; break;
@@ -195,7 +240,7 @@ namespace Sandbox3D::Engine::Terrain
                 }
             }
 
-            auto texture = LoadOrCreateFallback(device, commandList, filename, type, outStagingBuffers);
+            auto texture = ResolveOrCreateFallback(device, commandList, logicalPath, preloaded, type, outStagingBuffers);
 
             D3D12_CPU_DESCRIPTOR_HANDLE destHandle = heapStart;
             destHandle.ptr += i * srvDescriptorSize;
