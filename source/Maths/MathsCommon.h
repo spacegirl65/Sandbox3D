@@ -102,6 +102,46 @@ namespace Sandbox3D::Maths
         const T t = Clamp((x - edge0) / diff, static_cast<T>(0), static_cast<T>(1));
         return t * t * t * (t * (t * static_cast<T>(6) - static_cast<T>(15)) + static_cast<T>(10));
     }
+
+    // Unsigned integer power-of-two and byte-alignment utilities
+    template <std::unsigned_integral T>
+    [[nodiscard]] constexpr bool IsPowerOfTwo(T value) noexcept
+    {
+        return value != static_cast<T>(0) && ((value & (value - static_cast<T>(1))) == static_cast<T>(0));
+    }
+
+    template <std::unsigned_integral T>
+    [[nodiscard]] constexpr T NextPowerOfTwo(T value) noexcept
+    {
+        if (value <= static_cast<T>(1))
+        {
+            return static_cast<T>(1);
+        }
+
+        T power = static_cast<T>(1);
+        constexpr T maxSafePower = static_cast<T>(1) << (std::numeric_limits<T>::digits - 1);
+        while (power < value && power < maxSafePower)
+        {
+            power <<= 1u;
+        }
+        return power;
+    }
+
+    template <std::unsigned_integral T>
+    [[nodiscard]] constexpr T AlignUp(T value, T alignment) noexcept
+    {
+        if (alignment <= static_cast<T>(1))
+        {
+            return value;
+        }
+        if (IsPowerOfTwo(alignment))
+        {
+            const T mask = alignment - static_cast<T>(1);
+            return (value + mask) & ~mask;
+        }
+        const T remainder = value % alignment;
+        return (remainder == static_cast<T>(0)) ? value : (value + (alignment - remainder));
+    }
 }
 
 
