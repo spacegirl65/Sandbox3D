@@ -44,13 +44,13 @@ float4 SelectionOutlinePS(SelectionOutlineVertexOutput input) : SV_TARGET
         return float4(0.0f, 0.0f, 0.0f, 0.0f);
     }
 
-    // Smooth circular 16-tap neighbourhood search across 2 rings for sub-pixel anti-aliased edges
+    // Smooth circular 40-tap neighbourhood search across 5 rings for a wider, anti-aliased outline
     float edgeSignal = 0.0f;
     [unroll]
-    for (int ring = 1; ring <= 2; ++ring)
+    for (int ring = 1; ring <= 5; ++ring)
     {
-        const float r = float(ring) * 1.15f;
-        const float ringWeight = (ring == 1) ? 1.0f : 0.75f;
+        const float r = float(ring) * 1.35f;
+        const float ringWeight = (ring <= 3) ? 1.0f : ((ring == 4) ? 0.90f : 0.65f);
         [unroll]
         for (int i = 0; i < 8; ++i)
         {
@@ -61,11 +61,11 @@ float4 SelectionOutlinePS(SelectionOutlineVertexOutput input) : SV_TARGET
         }
     }
 
-    const float alpha = saturate(edgeSignal * (1.0f - center) * 1.25f);
+    const float alpha = saturate(edgeSignal * (1.0f - center) * 1.35f);
     if (alpha <= 0.01f)
     {
         return float4(0.0f, 0.0f, 0.0f, 0.0f);
     }
 
-    return float4(0.105f, 0.310f, 0.630f, alpha);
+    return float4(0.925f, 0.933f, 0.949f, alpha);
 }
