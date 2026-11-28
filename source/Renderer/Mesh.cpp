@@ -2,6 +2,7 @@
 
 #include "Mesh.h"
 
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 
@@ -33,28 +34,36 @@ namespace Sandbox3D::Renderer
         m_isIndexed      = true;
     }
 
-    std::shared_ptr<Mesh> Mesh::LoadFromFile(
+    bool Mesh::InitialiseFromMemory(
         ID3D12Device* device,
-        std::string_view filePath,
+        std::span<const std::byte> data,
+        std::string_view name,
         MeshFileHeader* outHeader
     )
     {
-        std::ifstream file(std::string(filePath), std::ios::binary);
-        if (!file.is_open())
+        if (data.size() < sizeof(MeshFileHeader))
         {
-            return nullptr;
+            return false;
         }
 
         MeshFileHeader header{};
-        file.read(reinterpret_cast<char*>(&header), sizeof(header));
+        std::memcpy(&header, data.data(), sizeof(MeshFileHeader));
         if (header.magic[0] != 'S' || header.magic[1] != '3' || header.magic[2] != 'D' || header.magic[3] != 'M')
         {
-            return nullptr;
+            return false;
         }
 
         if (header.vertexCount == 0)
         {
-            return nullptr;
+            return false;
+        }
+
+        const size_t vertexByteSize = static_cast<size_t>(header.vertexCount) * sizeof(Vertex);
+        const size_t indexByteSize  = static_cast<size_t>(header.indexCount) * sizeof(uint32_t);
+        const size_t requiredBytes  = sizeof(MeshFileHeader) + vertexByteSize + indexByteSize;
+        if (data.size() < requiredBytes)
+        {
+            return false;
         }
 
         if (outHeader)
@@ -62,42 +71,97 @@ namespace Sandbox3D::Renderer
             *outHeader = header;
         }
 
-        std::vector<Vertex> vertices(header.vertexCount);
-        file.read(reinterpret_cast<char*>(vertices.data()), static_cast<std::streamsize>(header.vertexCount * sizeof(Vertex)));
-        if (!file)
+        if (!name.empty())
         {
-            return nullptr;
+            std::string meshPath = std::filesystem::path(name).generic_string();
+            constexpr std::string_view resourcesPrefix = "resources/";
+            if (meshPath.starts_with(resourcesPrefix))
+            {
+                meshPath.erase(0, resourcesPrefix.size());
+            }
+            SetName(meshPath);
         }
 
-        auto mesh = std::make_shared<Mesh>();
-        std::string meshPath = std::filesystem::path(filePath).generic_string();
-        constexpr std::string_view resourcesPrefix = "resources/";
-        if (meshPath.starts_with(resourcesPrefix))
-        {
-            meshPath.erase(0, resourcesPrefix.size());
-        }
-        mesh->SetName(meshPath);
+        const auto* vertexPtr = reinterpret_cast<const Vertex*>(data.data() + sizeof(MeshFileHeader));
+        const std::span<const Vertex> vertices(vertexPtr, header.vertexCount);
 
         if (header.indexCount > 0)
         {
-            std::vector<uint32_t> indices(header.indexCount);
-            file.read(reinterpret_cast<char*>(indices.data()), static_cast<std::streamsize>(header.indexCount * sizeof(uint32_t)));
-            if (!file)
-            {
-                return nullptr;
-            }
+            const auto* indexPtr = reinterpret_cast<const uint32_t*>(data.data() + sizeof(MeshFileHeader) + vertexByteSize);
+            const std::span<const uint32_t> indices(indexPtr, header.indexCount);
 
             if (device)
             {
-                mesh->Initialise(device, vertices, indices);
+                Initialise(device, vertices, indices);
+            }
+            else
+            {
+                m_isIndexed = true;
             }
         }
         else if (device)
         {
-            mesh->Initialise(device, vertices);
+            Initialise(device, vertices);
+        }
+        else
+        {
+            m_isIndexed = false;
         }
 
+        if (!device)
+        {
+            const Maths::Vec3 minBounds(header.minX, header.minY, header.minZ);
+            const Maths::Vec3 maxBounds(header.maxX, header.maxY, header.maxZ);
+            m_boundingBox = BoundingBox(minBounds, maxBounds);
+            constexpr float halfFactor = 0.5f;
+            const Maths::Vec3 centre = (minBounds + maxBounds) * halfFactor;
+            m_boundingSphere = BoundingSphere(centre, (maxBounds - centre).Length());
+        }
+
+        return true;
+    }
+
+    std::shared_ptr<Mesh> Mesh::LoadFromMemory(
+        ID3D12Device* device,
+        std::span<const std::byte> data,
+        std::string_view name,
+        MeshFileHeader* outHeader
+    )
+    {
+        auto mesh = std::make_shared<Mesh>();
+        if (!mesh->InitialiseFromMemory(device, data, name, outHeader))
+        {
+            return nullptr;
+        }
         return mesh;
+    }
+
+    std::shared_ptr<Mesh> Mesh::LoadFromFile(
+        ID3D12Device* device,
+        std::string_view filePath,
+        MeshFileHeader* outHeader
+    )
+    {
+        std::ifstream file(std::string(filePath), std::ios::binary | std::ios::ate);
+        if (!file.is_open())
+        {
+            return nullptr;
+        }
+
+        const std::streamsize fileSize = file.tellg();
+        if (fileSize < static_cast<std::streamsize>(sizeof(MeshFileHeader)))
+        {
+            return nullptr;
+        }
+
+        file.seekg(0, std::ios::beg);
+        std::vector<std::byte> fileBytes(static_cast<size_t>(fileSize));
+        if (!file.read(reinterpret_cast<char*>(fileBytes.data()), fileSize))
+        {
+            return nullptr;
+        }
+
+        return LoadFromMemory(device, fileBytes, filePath, outHeader);
     }
 
     bool Mesh::SaveToFile(

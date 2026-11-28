@@ -7,9 +7,11 @@
 #include <d3d12.h>
 #include <dxgiformat.h>
 #include <wrl/client.h>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -29,7 +31,16 @@ namespace Sandbox3D::Renderer
         Texture(Texture&&) noexcept = default;
         Texture& operator=(Texture&&) noexcept = default;
 
-        // Loads a DDS texture file from disk into a default GPU heap resource, recording upload commands
+        // Creates a GPU texture resource directly from an in-memory DDS byte span, recording upload commands
+        [[nodiscard]] static std::shared_ptr<Texture> LoadFromDdsMemory(
+            ID3D12Device* device,
+            ID3D12GraphicsCommandList* commandList,
+            std::span<const std::byte> data,
+            ComPtr<ID3D12Resource>& outStagingBuffer,
+            std::string_view debugName = ""
+        );
+
+        // Loads a DDS texture file from disc into a default GPU heap resource, recording upload commands
         [[nodiscard]] static std::shared_ptr<Texture> LoadFromDds(
             ID3D12Device* device,
             ID3D12GraphicsCommandList* commandList,

@@ -1,12 +1,15 @@
 // Copyright © 2026 spacegirl65. All Rights Reserved.
 
 #include "Renderer/Texture.h"
+#include "Renderer/Mesh.h"
 #include "Renderer/DxCheck.h"
 
 #include <cassert>
 #include <d3d12.h>
 #include <dxgi1_6.h>
+#include <fstream>
 #include <iostream>
+#include <vector>
 #include <wrl/client.h>
 
 #pragma comment(lib, "d3d12.lib")
@@ -95,6 +98,45 @@ int main()
     assert(roughness->GetMipLevels() == 13);
     assert(roughness->GetFormat() == DXGI_FORMAT_BC7_UNORM);
     std::cout << "  Passed: Width 4096, Height 4096, Mips 13, Format BC7_UNORM.\n";
+
+    std::cout << "[Test] Loading DDS texture and S3DM mesh directly from byte spans...\n";
+    std::ifstream ddsStream("resources/environment/terrain/textures/uncut_grass_1_normal.dds", std::ios::binary | std::ios::ate);
+    assert(ddsStream.is_open());
+    std::vector<std::byte> ddsBytes(static_cast<size_t>(ddsStream.tellg()));
+    ddsStream.seekg(0, std::ios::beg);
+    ddsStream.read(reinterpret_cast<char*>(ddsBytes.data()), static_cast<std::streamsize>(ddsBytes.size()));
+
+    ComPtr<ID3D12Resource> stagingMemoryTex;
+    auto memoryTex = Renderer::Texture::LoadFromDdsMemory(
+        device.Get(),
+        cmdList.Get(),
+        ddsBytes,
+        stagingMemoryTex,
+        "MemorySpanNormal"
+    );
+    assert(memoryTex != nullptr);
+    assert(memoryTex->GetWidth() == 4096);
+    assert(memoryTex->GetFormat() == DXGI_FORMAT_BC5_UNORM);
+
+    std::ifstream meshStream("resources/entities/character.mesh", std::ios::binary | std::ios::ate);
+    assert(meshStream.is_open());
+    std::vector<std::byte> meshBytes(static_cast<size_t>(meshStream.tellg()));
+    meshStream.seekg(0, std::ios::beg);
+    meshStream.read(reinterpret_cast<char*>(meshBytes.data()), static_cast<std::streamsize>(meshBytes.size()));
+
+    Renderer::MeshFileHeader meshHeader{};
+    auto memoryMesh = Renderer::Mesh::LoadFromMemory(
+        device.Get(),
+        meshBytes,
+        "resources/entities/character.mesh",
+        &meshHeader
+    );
+    assert(memoryMesh != nullptr);
+    assert(memoryMesh->IsInitialised());
+    assert(memoryMesh->GetName() == "entities/character.mesh");
+    assert(meshHeader.vertexCount == 700);
+    assert(meshHeader.indexCount == 4176);
+    std::cout << "  Passed: Span-based Texture::LoadFromDdsMemory and Mesh::LoadFromMemory verified.\n";
 
     std::cout << "[Test 4] Executing upload commands on GPU...\n";
     HR_CHECK(cmdList->Close());

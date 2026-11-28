@@ -6,6 +6,7 @@
 #include "IndexBuffer.h"
 #include "Maths/Maths.h"
 
+#include <cstddef>
 #include <d3d12.h>
 #include <memory>
 #include <span>
@@ -67,7 +68,23 @@ namespace Sandbox3D::Renderer
         // Initialise with 32-bit indexed vertices (draw via DrawIndexedInstanced)
         void Initialise(ID3D12Device* device, std::span<const Vertex> vertices, std::span<const uint32_t> indices);
 
-        // Loads a compiled binary mesh (.mesh) file directly into GPU memory
+        // Initialises geometry directly from an in-memory compiled binary mesh (.mesh) byte span without copying vertex/index arrays
+        bool InitialiseFromMemory(
+            ID3D12Device* device,
+            std::span<const std::byte> data,
+            std::string_view name = {},
+            MeshFileHeader* outHeader = nullptr
+        );
+
+        // Allocates and initialises a mesh directly from an in-memory compiled binary mesh (.mesh) byte span
+        [[nodiscard]] static std::shared_ptr<Mesh> LoadFromMemory(
+            ID3D12Device* device,
+            std::span<const std::byte> data,
+            std::string_view name = {},
+            MeshFileHeader* outHeader = nullptr
+        );
+
+        // Loads a compiled binary mesh (.mesh) file into GPU memory
         [[nodiscard]] static std::shared_ptr<Mesh> LoadFromFile(
             ID3D12Device* device,
             std::string_view filePath,

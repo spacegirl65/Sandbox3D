@@ -180,10 +180,10 @@ namespace Sandbox3D::Renderer
         }
     }
 
-    std::shared_ptr<Texture> Texture::LoadFromDds(
+    std::shared_ptr<Texture> Texture::LoadFromDdsMemory(
         ID3D12Device* device,
         ID3D12GraphicsCommandList* commandList,
-        const std::filesystem::path& filePath,
+        std::span<const std::byte> data,
         ComPtr<ID3D12Resource>& outStagingBuffer,
         std::string_view debugName
     )
@@ -193,73 +193,70 @@ namespace Sandbox3D::Renderer
             throw std::invalid_argument("Device and command list pointers must be valid when loading a texture.");
         }
 
-        std::ifstream file(filePath, std::ios::binary | std::ios::ate);
-        if (!file.is_open())
+        const std::string label = debugName.empty() ? std::string("<memory>") : std::string(debugName);
+        if (data.size() < sizeof(uint32_t) + sizeof(DdsHeader))
         {
-            throw std::runtime_error(std::format("Failed to open DDS texture file at path: {}", filePath.string()));
+            throw std::runtime_error(std::format("DDS payload is truncated or corrupted: {}", label));
         }
 
-        const std::streamsize fileSize = file.tellg();
-        file.seekg(0, std::ios::beg);
+        const auto* basePtr = reinterpret_cast<const uint8_t*>(data.data());
+        const auto* endPtr  = basePtr + data.size();
+        const uint8_t* bytePtr = basePtr;
 
-        if (fileSize < static_cast<std::streamsize>(sizeof(uint32_t) + sizeof(DdsHeader)))
-        {
-            throw std::runtime_error(std::format("DDS file is truncated or corrupted: {}", filePath.string()));
-        }
-
-        std::vector<uint8_t> fileData(static_cast<size_t>(fileSize));
-        if (!file.read(reinterpret_cast<char*>(fileData.data()), fileSize))
-        {
-            throw std::runtime_error(std::format("Failed to read DDS file bytes: {}", filePath.string()));
-        }
-
-        const uint8_t* bytePtr = fileData.data();
-        const uint32_t magic = *reinterpret_cast<const uint32_t*>(bytePtr);
+        uint32_t magic = 0;
+        std::memcpy(&magic, bytePtr, sizeof(uint32_t));
         bytePtr += sizeof(uint32_t);
 
         if (magic != DdsMagic)
         {
-            throw std::runtime_error(std::format("Invalid DDS magic token in file: {}", filePath.string()));
+            throw std::runtime_error(std::format("Invalid DDS magic token in texture: {}", label));
         }
 
-        const auto* header = reinterpret_cast<const DdsHeader*>(bytePtr);
+        DdsHeader header{};
+        std::memcpy(&header, bytePtr, sizeof(DdsHeader));
         bytePtr += sizeof(DdsHeader);
 
-        if (header->size != sizeof(DdsHeader) || header->ddspf.size != sizeof(DdsPixelFormat))
+        if (header.size != sizeof(DdsHeader) || header.ddspf.size != sizeof(DdsPixelFormat))
         {
-            throw std::runtime_error(std::format("Corrupted DDS header structures in file: {}", filePath.string()));
+            throw std::runtime_error(std::format("Corrupted DDS header structures in texture: {}", label));
         }
 
         DXGI_FORMAT format = DXGI_FORMAT_UNKNOWN;
-        bool isCubemap = ((header->caps2 & DdsCaps2Cubemap) != 0);
+        bool isCubemap = ((header.caps2 & DdsCaps2Cubemap) != 0);
 
-        if ((header->ddspf.flags & DdpfFourCC) != 0)
+        if ((header.ddspf.flags & DdpfFourCC) != 0)
         {
-            if (header->ddspf.fourCC == MakeFourCC('D', 'X', '1', '0'))
+            if (header.ddspf.fourCC == MakeFourCC('D', 'X', '1', '0'))
             {
-                const auto* dxt10Header = reinterpret_cast<const DdsHeaderDxt10*>(bytePtr);
+                if (bytePtr + sizeof(DdsHeaderDxt10) > endPtr)
+                {
+                    throw std::runtime_error(std::format("Truncated DX10 DDS extension header in texture: {}", label));
+                }
+
+                DdsHeaderDxt10 dxt10Header{};
+                std::memcpy(&dxt10Header, bytePtr, sizeof(DdsHeaderDxt10));
                 bytePtr += sizeof(DdsHeaderDxt10);
-                format = dxt10Header->dxgiFormat;
-                if ((dxt10Header->miscFlag & DdsMiscFlagCubemap) != 0)
+                format = dxt10Header.dxgiFormat;
+                if ((dxt10Header.miscFlag & DdsMiscFlagCubemap) != 0)
                 {
                     isCubemap = true;
                 }
             }
-            else if (header->ddspf.fourCC == MakeFourCC('B', 'C', '5', 'U') ||
-                     header->ddspf.fourCC == MakeFourCC('A', 'T', 'I', '2'))
+            else if (header.ddspf.fourCC == MakeFourCC('B', 'C', '5', 'U') ||
+                     header.ddspf.fourCC == MakeFourCC('A', 'T', 'I', '2'))
             {
                 format = DXGI_FORMAT_BC5_UNORM;
             }
-            else if (header->ddspf.fourCC == MakeFourCC('B', 'C', '4', 'U') ||
-                     header->ddspf.fourCC == MakeFourCC('A', 'T', 'I', '1'))
+            else if (header.ddspf.fourCC == MakeFourCC('B', 'C', '4', 'U') ||
+                     header.ddspf.fourCC == MakeFourCC('A', 'T', 'I', '1'))
             {
                 format = DXGI_FORMAT_BC4_UNORM;
             }
-            else if (header->ddspf.fourCC == MakeFourCC('D', 'X', 'T', '1'))
+            else if (header.ddspf.fourCC == MakeFourCC('D', 'X', 'T', '1'))
             {
                 format = DXGI_FORMAT_BC1_UNORM;
             }
-            else if (header->ddspf.fourCC == MakeFourCC('D', 'X', 'T', '5'))
+            else if (header.ddspf.fourCC == MakeFourCC('D', 'X', 'T', '5'))
             {
                 format = DXGI_FORMAT_BC3_UNORM;
             }
@@ -267,18 +264,20 @@ namespace Sandbox3D::Renderer
 
         if (format == DXGI_FORMAT_UNKNOWN)
         {
-            throw std::runtime_error(std::format("Unsupported or unrecognised pixel format in DDS file: {}", filePath.string()));
+            throw std::runtime_error(std::format("Unsupported or unrecognised pixel format in DDS texture: {}", label));
         }
 
-        const uint32_t arraySize = isCubemap ? 6u : 1u;
+        constexpr uint32_t cubemapFaceCount = 6u;
+        constexpr uint32_t standardSliceCount = 1u;
+        const uint32_t arraySize = isCubemap ? cubemapFaceCount : standardSliceCount;
 
         auto texture = std::make_shared<Texture>();
-        texture->m_width     = header->width;
-        texture->m_height    = header->height;
-        texture->m_mipLevels = std::max(1u, header->mipMapCount);
+        texture->m_width     = header.width;
+        texture->m_height    = header.height;
+        texture->m_mipLevels = static_cast<uint16_t>(std::max(1u, header.mipMapCount));
         texture->m_format    = format;
         texture->m_isCubemap = isCubemap;
-        texture->m_debugName = debugName.empty() ? filePath.stem().string() : std::string(debugName);
+        texture->m_debugName = std::string(debugName);
 
         // Prepare DirectX 12 default resource descriptor
         D3D12_RESOURCE_DESC texDesc{};
@@ -381,10 +380,10 @@ namespace Sandbox3D::Renderer
                 uint32_t rows     = 0;
                 GetSurfaceInfo(currentWidth, currentHeight, texture->m_format, numBytes, rowBytes, rows);
 
-                if (bytePtr + numBytes > fileData.data() + fileData.size())
+                if (bytePtr + numBytes > endPtr)
                 {
                     outStagingBuffer->Unmap(0, nullptr);
-                    throw std::runtime_error(std::format("Subresource data out of bounds in DDS file: {}", filePath.string()));
+                    throw std::runtime_error(std::format("Subresource data out of bounds in DDS texture: {}", label));
                 }
 
                 uint8_t* destSubresource = mappedData + layouts[subresourceIndex].Offset;
@@ -410,14 +409,15 @@ namespace Sandbox3D::Renderer
 
                 commandList->CopyTextureRegion(&dstLoc, 0, 0, 0, &srcLoc, nullptr);
 
-                currentWidth  = std::max(1u, currentWidth / 2u);
-                currentHeight = std::max(1u, currentHeight / 2u);
+                constexpr uint32_t mipDivisor = 2u;
+                currentWidth  = std::max(1u, currentWidth / mipDivisor);
+                currentHeight = std::max(1u, currentHeight / mipDivisor);
             }
         }
 
         outStagingBuffer->Unmap(0, nullptr);
 
-        // Transition resource state to pixel shader resource
+        // Transition resource state to shader resource across all shader stages
         D3D12_RESOURCE_BARRIER barrier{};
         barrier.Type                   = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
         barrier.Flags                  = D3D12_RESOURCE_BARRIER_FLAG_NONE;
@@ -429,6 +429,43 @@ namespace Sandbox3D::Renderer
         commandList->ResourceBarrier(1, &barrier);
 
         return texture;
+    }
+
+    std::shared_ptr<Texture> Texture::LoadFromDds(
+        ID3D12Device* device,
+        ID3D12GraphicsCommandList* commandList,
+        const std::filesystem::path& filePath,
+        ComPtr<ID3D12Resource>& outStagingBuffer,
+        std::string_view debugName
+    )
+    {
+        if (!device || !commandList)
+        {
+            throw std::invalid_argument("Device and command list pointers must be valid when loading a texture.");
+        }
+
+        std::ifstream file(filePath, std::ios::binary | std::ios::ate);
+        if (!file.is_open())
+        {
+            throw std::runtime_error(std::format("Failed to open DDS texture file at path: {}", filePath.string()));
+        }
+
+        const std::streamsize fileSize = file.tellg();
+        file.seekg(0, std::ios::beg);
+
+        if (fileSize < static_cast<std::streamsize>(sizeof(uint32_t) + sizeof(DdsHeader)))
+        {
+            throw std::runtime_error(std::format("DDS file is truncated or corrupted: {}", filePath.string()));
+        }
+
+        std::vector<std::byte> fileData(static_cast<size_t>(fileSize));
+        if (!file.read(reinterpret_cast<char*>(fileData.data()), fileSize))
+        {
+            throw std::runtime_error(std::format("Failed to read DDS file bytes: {}", filePath.string()));
+        }
+
+        const std::string resolvedDebugName = debugName.empty() ? filePath.stem().string() : std::string(debugName);
+        return LoadFromDdsMemory(device, commandList, fileData, outStagingBuffer, resolvedDebugName);
     }
 
     std::shared_ptr<Texture> Texture::Create2D(
