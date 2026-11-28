@@ -350,4 +350,200 @@ namespace Sandbox3D::Engine
             }
         }
     }
+
+    SceneSnapshot Scene::CaptureSnapshot() const
+    {
+        SceneSnapshot snapshot;
+        snapshot.name             = m_name;
+        snapshot.objects          = m_objects;
+        snapshot.bodies           = m_bodies;
+        snapshot.terrains         = m_terrains;
+        snapshot.lights           = m_lights;
+        snapshot.camera           = m_camera;
+        snapshot.character        = m_character;
+        snapshot.sunLight         = m_sunLight;
+        snapshot.earthBounceLight = m_earthBounceLight;
+        snapshot.terrain          = m_terrain;
+        snapshot.renderItems      = m_renderItems;
+
+        snapshot.objectSnapshots.reserve(m_objects.size());
+        for (const auto& obj : m_objects)
+        {
+            if (!obj)
+            {
+                continue;
+            }
+
+            ObjectSnapshot entry;
+            entry.object      = obj;
+            entry.name        = obj->GetName();
+            entry.isActive    = obj->IsActive();
+            entry.isVisible   = obj->IsVisible();
+            entry.worldMatrix = obj->GetWorldMatrix();
+            entry.parent      = obj->GetParent();
+
+            if (const auto* body = dynamic_cast<const Body*>(obj.get()))
+            {
+                entry.hasBody       = true;
+                entry.mesh          = body->GetMesh();
+                entry.collider      = body->GetCollider();
+                entry.material      = body->GetMaterial();
+                entry.lightChannels = body->GetLightChannels();
+                entry.velocity      = body->GetVelocity();
+                entry.isGrounded    = body->IsGrounded();
+            }
+
+            if (const auto* character = dynamic_cast<const Character*>(obj.get()))
+            {
+                entry.hasCharacter    = true;
+                entry.headPivotHeight = character->GetHeadPivotHeight();
+                entry.eyeDistance     = character->GetEyeDistance();
+                entry.eyeOffset       = character->GetEyeOffset();
+                entry.yaw             = character->GetYaw();
+                entry.pitch           = character->GetPitch();
+            }
+
+            if (const auto* camera = dynamic_cast<const Camera*>(obj.get()))
+            {
+                entry.hasCamera     = true;
+                entry.isPerspective = camera->IsPerspective();
+                entry.fovY          = camera->GetFovY();
+                entry.aspectRatio   = camera->GetAspectRatio();
+                entry.nearZ         = camera->GetNearZ();
+                entry.farZ          = camera->GetFarZ();
+                entry.orthoWidth    = camera->GetOrthoWidth();
+                entry.orthoHeight   = camera->GetOrthoHeight();
+                entry.cameraTarget  = camera->GetTarget();
+                entry.cameraUp      = camera->GetUp();
+            }
+
+            if (const auto* light = dynamic_cast<const Light*>(obj.get()))
+            {
+                entry.hasLight          = true;
+                entry.lightType         = light->GetLightType();
+                entry.lightChannelMask  = light->GetChannels();
+                entry.lightColor        = light->GetColor();
+                entry.lightAmbient      = light->GetAmbient();
+                entry.lightAttenuation  = light->GetAttenuation();
+                entry.colourTemperature = light->GetColourTemperature();
+                entry.intensity         = light->GetIntensity();
+                entry.range             = light->GetRange();
+                entry.innerSpotAngle    = light->GetInnerSpotAngle();
+                entry.outerSpotAngle    = light->GetOuterSpotAngle();
+            }
+
+            snapshot.objectSnapshots.push_back(std::move(entry));
+        }
+
+        return snapshot;
+    }
+
+    void Scene::RestoreSnapshot(const SceneSnapshot& snapshot)
+    {
+        m_name             = snapshot.name;
+        m_objects          = snapshot.objects;
+        m_bodies           = snapshot.bodies;
+        m_terrains         = snapshot.terrains;
+        m_lights           = snapshot.lights;
+        m_camera           = snapshot.camera;
+        m_character        = snapshot.character;
+        m_sunLight         = snapshot.sunLight;
+        m_earthBounceLight = snapshot.earthBounceLight;
+        m_terrain          = snapshot.terrain;
+        m_renderItems      = snapshot.renderItems;
+
+        // Clear parent/child links on restored objects before re-establishing the pre-play hierarchy
+        for (const auto& entry : snapshot.objectSnapshots)
+        {
+            if (!entry.object)
+            {
+                continue;
+            }
+            Base::SetParent(entry.object, nullptr);
+            const auto childrenSpan = entry.object->GetChildren();
+            const std::vector<std::shared_ptr<Base>> existingChildren(childrenSpan.begin(), childrenSpan.end());
+            for (const auto& child : existingChildren)
+            {
+                Base::SetParent(child, nullptr);
+            }
+        }
+
+        for (const auto& entry : snapshot.objectSnapshots)
+        {
+            if (!entry.object)
+            {
+                continue;
+            }
+
+            entry.object->SetName(entry.name);
+            entry.object->SetActive(entry.isActive);
+            entry.object->SetVisible(entry.isVisible);
+            entry.object->SetWorldMatrix(entry.worldMatrix);
+
+            if (entry.hasBody)
+            {
+                if (auto* body = dynamic_cast<Body*>(entry.object.get()))
+                {
+                    body->SetMesh(entry.mesh);
+                    body->SetCollider(entry.collider);
+                    body->SetMaterial(entry.material);
+                    body->SetLightChannels(entry.lightChannels);
+                    body->SetVelocity(entry.velocity);
+                    body->SetGrounded(entry.isGrounded);
+                }
+            }
+
+            if (entry.hasCharacter)
+            {
+                if (auto* character = dynamic_cast<Character*>(entry.object.get()))
+                {
+                    character->SetHeadPivotHeight(entry.headPivotHeight);
+                    character->SetEyeDistance(entry.eyeDistance);
+                    character->SetEyeOffset(entry.eyeOffset);
+                    character->SetOrientation(entry.yaw, entry.pitch);
+                    character->SetWorldMatrix(entry.worldMatrix);
+                }
+            }
+
+            if (entry.hasCamera)
+            {
+                if (auto* camera = dynamic_cast<Camera*>(entry.object.get()))
+                {
+                    if (entry.isPerspective)
+                    {
+                        camera->SetPerspective(entry.fovY, entry.aspectRatio, entry.nearZ, entry.farZ);
+                    }
+                    else
+                    {
+                        camera->SetOrthographic(entry.orthoWidth, entry.orthoHeight, entry.nearZ, entry.farZ);
+                    }
+                    camera->SetLookAt(entry.worldMatrix.GetTranslation(), entry.cameraTarget, entry.cameraUp);
+                }
+            }
+
+            if (entry.hasLight)
+            {
+                if (auto* light = dynamic_cast<Light*>(entry.object.get()))
+                {
+                    light->SetLightType(entry.lightType);
+                    light->SetChannels(entry.lightChannelMask);
+                    light->SetColourTemperature(entry.colourTemperature);
+                    light->SetColor(entry.lightColor);
+                    light->SetAmbient(entry.lightAmbient);
+                    light->SetAttenuation(entry.lightAttenuation.x, entry.lightAttenuation.y, entry.lightAttenuation.z);
+                    light->SetIntensity(entry.intensity);
+                    light->SetRange(entry.range);
+                    light->SetSpotAngles(entry.innerSpotAngle, entry.outerSpotAngle);
+                }
+            }
+        }
+
+        for (const auto& entry : snapshot.objectSnapshots)
+        {
+            if (entry.object)
+            {
+                Base::SetParent(entry.object, entry.parent.lock());
+            }
+        }
+    }
 }

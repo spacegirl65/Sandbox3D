@@ -1,4 +1,4 @@
-// Copyright Ã‚Â© 2026 spacegirl65. All Rights Reserved.
+// Copyright © 2026 spacegirl65. All Rights Reserved.
 
 #include "Sandbox.h"
 #include "Collider.h"
@@ -982,5 +982,67 @@ namespace Sandbox3D
             }
             return;
         }
+    }
+
+    void Sandbox::BeginPlaySession()
+    {
+        if (m_playSnapshot.has_value())
+        {
+            return;
+        }
+
+        PlaySessionSnapshot snapshot;
+        snapshot.scene              = m_scene.CaptureSnapshot();
+        snapshot.sunAzimuth         = m_sunAzimuth;
+        snapshot.sunElevation       = m_sunElevation;
+        snapshot.enableSolarCycle   = m_enableSolarCycle;
+        snapshot.solarTimeScale     = m_solarTimeScale;
+        snapshot.atmosphereParams   = m_atmosphereParams;
+        snapshot.cameraPosition     = m_cameraPosition;
+        snapshot.cameraTarget       = m_cameraTarget;
+        snapshot.cameraYaw          = m_cameraYaw;
+        snapshot.cameraPitch        = m_cameraPitch;
+        snapshot.useSpectatorCamera = m_useSpectatorCamera;
+        snapshot.currentTick        = m_currentTick;
+
+        m_playSnapshot = std::move(snapshot);
+    }
+
+    void Sandbox::EndPlaySession()
+    {
+        if (!m_playSnapshot.has_value())
+        {
+            return;
+        }
+
+        const PlaySessionSnapshot& snapshot = *m_playSnapshot;
+        m_scene.RestoreSnapshot(snapshot.scene);
+
+        m_sunAzimuth         = snapshot.sunAzimuth;
+        m_sunElevation       = snapshot.sunElevation;
+        m_enableSolarCycle   = snapshot.enableSolarCycle;
+        m_solarTimeScale     = snapshot.solarTimeScale;
+        m_cameraPosition     = snapshot.cameraPosition;
+        m_cameraTarget       = snapshot.cameraTarget;
+        m_cameraYaw          = snapshot.cameraYaw;
+        m_cameraPitch        = snapshot.cameraPitch;
+        m_useSpectatorCamera = snapshot.useSpectatorCamera;
+        m_currentTick        = snapshot.currentTick;
+        m_hasLastMousePos    = false;
+
+        SetAtmosphereParameters(snapshot.atmosphereParams);
+        m_renderer.SetShowGizmo(m_useSpectatorCamera);
+
+        m_spatialGrid.Clear();
+        for (const auto& body : m_scene.GetBodies())
+        {
+            if (body && !body->IsTerrainCollider())
+            {
+                m_spatialGrid.InsertEntity(body, body->GetWorldBoundingBox().GetCenter());
+            }
+        }
+        m_visibleCells.clear();
+
+        m_playSnapshot.reset();
     }
 }

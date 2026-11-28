@@ -12,6 +12,7 @@
 #include "Renderer/Renderer.h"
 
 #include <memory>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -64,6 +65,8 @@ namespace Sandbox3D
         // Render item inspection accessors
         [[nodiscard]] std::span<const Renderer::RenderItem> GetRenderItems(bool includeDebugOverlays = true) const noexcept;
         void SetPlayRenderer(Renderer::Renderer* playRenderer) noexcept { m_playRenderer = playRenderer; }
+        void BeginPlaySession();
+        void EndPlaySession();
         [[nodiscard]] Renderer::RenderItem* FindRenderItem(std::string_view name) noexcept { return m_scene.FindRenderItem(name); }
         [[nodiscard]] const Renderer::RenderItem* FindRenderItem(std::string_view name) const noexcept { return m_scene.FindRenderItem(name); }
 
@@ -172,6 +175,23 @@ namespace Sandbox3D
         bool                               m_wasDebugCellToggleKeyDown{ false };
         POINT                              m_lastMousePos{ 0, 0 };
         bool                               m_hasLastMousePos{ false };
+        struct PlaySessionSnapshot
+        {
+            Engine::SceneSnapshot        scene;
+            float                        sunAzimuth{ 0.0f };
+            float                        sunElevation{ 0.0f };
+            bool                         enableSolarCycle{ false };
+            float                        solarTimeScale{ 0.05f };
+            Engine::AtmosphereParameters atmosphereParams{};
+            Maths::Vec3D                 cameraPosition{};
+            Maths::Vec3D                 cameraTarget{};
+            double                       cameraYaw{ 0.0 };
+            double                       cameraPitch{ 0.0 };
+            bool                         useSpectatorCamera{ true };
+            uint64_t                     currentTick{ 0 };
+        };
+
+        std::optional<PlaySessionSnapshot> m_playSnapshot;
         uint64_t                           m_currentTick{ 0 };
         double                             m_simulationTime{ 0.0 };
     };

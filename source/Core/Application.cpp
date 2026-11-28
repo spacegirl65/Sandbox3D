@@ -124,8 +124,12 @@ namespace Sandbox3D::Core
         m_renderer.SetTargetFps(static_cast<float>(m_targetFps));
         m_renderer.SetTargetUps(static_cast<float>(m_targetUps));
         m_renderer.SetShowGizmo(false);
-        m_renderer.SetCamera(m_sandbox->GetActiveCamera());
-        m_sandbox->SetPlayRenderer(&m_renderer);
+        if (m_sandbox)
+        {
+            m_sandbox->BeginPlaySession();
+            m_renderer.SetCamera(m_sandbox->GetActiveCamera());
+            m_sandbox->SetPlayRenderer(&m_renderer);
+        }
 
         m_window->SetResizeCallback([this](uint32_t newWidth, uint32_t newHeight)
         {
@@ -148,6 +152,7 @@ namespace Sandbox3D::Core
         if (m_sandbox)
         {
             m_sandbox->SetPlayRenderer(nullptr);
+            m_sandbox->EndPlaySession();
         }
         m_renderer.Shutdown(m_graphicsEngine.GetCommandQueue());
         m_window.reset();
