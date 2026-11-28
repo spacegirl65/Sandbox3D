@@ -188,6 +188,7 @@
     <ClInclude Include="source\Engine\AssetArchive.h" />
     <ClInclude Include="source\Engine\AssetUploadContext.h" />
     <ClInclude Include="source\Engine\AssetLoaders.h" />
+    <ClInclude Include="source\Engine\AssetWatcher.h" />
     <ClInclude Include="source\Engine\Base.h" />
     <ClInclude Include="source\Engine\Body.h" />
     <ClInclude Include="source\Engine\Character.h" />
@@ -275,6 +276,7 @@
     <ClCompile Include="source\Engine\AssetArchive.cpp" />
     <ClCompile Include="source\Engine\AssetUploadContext.cpp" />
     <ClCompile Include="source\Engine\AssetLoaders.cpp" />
+    <ClCompile Include="source\Engine\AssetWatcher.cpp" />
     <ClCompile Include="source\Engine\Assets.cpp" />
     <ClCompile Include="source\Engine\Body.cpp" />
     <ClCompile Include="source\Engine\Character.cpp" />

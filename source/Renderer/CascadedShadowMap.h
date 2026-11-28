@@ -37,6 +37,9 @@ namespace Sandbox3D::Renderer
         // Allocates the Texture2DArray depth buffer, DSV slices, and shadow pipeline state
         void Initialise(ID3D12Device* device, ID3D12RootSignature* rootSignature);
 
+        // Rebuilds the shadow depth PSO after a live shader hot-reload
+        void RebuildShaderPipeline(ID3D12Device* device, ID3D12RootSignature* rootSignature);
+
         // Releases all allocated Direct3D 12 shadow resources and descriptors
         void Shutdown() noexcept;
 

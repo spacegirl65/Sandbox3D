@@ -115,6 +115,42 @@ namespace Sandbox3D::Renderer
             m_clearColor
         );
 
+        BuildShaderPipelines(device);
+        m_observedShaderGeneration = Engine::Assets::IsInitialised() ? Engine::Assets::GetShaderGeneration() : 0ull;
+
+        // Initialise Dynamic Constant Buffer Ring Allocator, Orientation Gizmo, and Diagnostic Text Overlay
+        m_dynamicConstantBuffer.Initialise(device, DynamicUploadBuffer::DefaultPageSize, SwapChain::BufferCount);
+        m_gizmoMesh = Mesh::CreateCoordinateAxes(device);
+
+        m_debugOverlay = std::make_unique<Engine::DebugOverlay>();
+        m_debugOverlay->Initialise(device);
+
+        // Initialise Cascaded Directional Shadows (CSM) resources and pipeline state
+        m_cascadedShadowMap.Initialise(device, m_pipelineState.GetRootSignature());
+
+        // Initialise terrain PBR textures and GPU descriptor tables
+        InitialiseTextureResources(device, commandQueue);
+
+        m_lastFrameTime = std::chrono::high_resolution_clock::now();
+        m_smoothedFps   = 120.0f;
+        m_smoothedFrameTimeMs = 8.33f;
+        m_fpsTimeAccumulator  = 0.0f;
+        m_fpsFrameCount       = 0;
+
+        m_camera->UpdateAspectRatio(static_cast<float>(m_width) / static_cast<float>(m_height));
+
+        m_isInitialised = true;
+    }
+
+    void Renderer::BuildShaderPipelines(ID3D12Device* device)
+    {
+        if (!device)
+        {
+            return;
+        }
+
+        constexpr DXGI_FORMAT hdrFormat = DXGI_FORMAT_R16G16B16A16_FLOAT;
+
         // Resolves shader bytecode via Engine::Assets (shared across renderers and .3da archives), falling back to loose compilation when uninitialised
         const auto tryLoadShaderStage = [](std::string_view shaderPath, const char* entryPoint, ShaderStage stage, Shader& outShader) -> bool
         {
@@ -202,7 +238,7 @@ namespace Sandbox3D::Renderer
             /* depthWrite = */ true,
             D3D12_COMPARISON_FUNC_GREATER_EQUAL
         );
-        m_pipelineStates.emplace("Standard", std::move(standardPso));
+        m_pipelineStates.insert_or_assign("Standard", std::move(standardPso));
 
         // Unlit mesh shader (source/Shaders/Unlit.hlsl)
         Shader unlitVs;
@@ -450,29 +486,6 @@ namespace Sandbox3D::Renderer
                 );
             }
         }
-
-        // Initialise Dynamic Constant Buffer Ring Allocator, Orientation Gizmo, and Diagnostic Text Overlay
-        m_dynamicConstantBuffer.Initialise(device, DynamicUploadBuffer::DefaultPageSize, SwapChain::BufferCount);
-        m_gizmoMesh = Mesh::CreateCoordinateAxes(device);
-
-        m_debugOverlay = std::make_unique<Engine::DebugOverlay>();
-        m_debugOverlay->Initialise(device);
-
-        // Initialise Cascaded Directional Shadows (CSM) resources and pipeline state
-        m_cascadedShadowMap.Initialise(device, m_pipelineState.GetRootSignature());
-
-        // Initialise terrain PBR textures and GPU descriptor tables
-        InitialiseTextureResources(device, commandQueue);
-
-        m_lastFrameTime = std::chrono::high_resolution_clock::now();
-        m_smoothedFps   = 120.0f;
-        m_smoothedFrameTimeMs = 8.33f;
-        m_fpsTimeAccumulator  = 0.0f;
-        m_fpsFrameCount       = 0;
-
-        m_camera->UpdateAspectRatio(static_cast<float>(m_width) / static_cast<float>(m_height));
-
-        m_isInitialised = true;
     }
 
     void Renderer::Shutdown(ID3D12CommandQueue* commandQueue) noexcept
@@ -699,6 +712,21 @@ namespace Sandbox3D::Renderer
         float targetUps
     )
     {
+        // Rebuild pipeline state objects safely after any live HLSL shader hot-reload
+        if (Engine::Assets::IsInitialised() && m_observedShaderGeneration != Engine::Assets::GetShaderGeneration())
+        {
+            if (ID3D12Device* device = Engine::Assets::GetDevice())
+            {
+                m_commandContext.Flush(commandQueue);
+                BuildShaderPipelines(device);
+                if (m_cascadedShadowMap.IsInitialised())
+                {
+                    m_cascadedShadowMap.RebuildShaderPipeline(device, m_pipelineState.GetRootSignature());
+                }
+            }
+            m_observedShaderGeneration = Engine::Assets::GetShaderGeneration();
+        }
+
         // Synchronise CPU frame submission with display presentation cadence via DXGI waitable object
         if (!m_offscreenMode)
         {

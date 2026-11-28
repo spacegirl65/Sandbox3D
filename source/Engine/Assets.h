@@ -50,10 +50,12 @@ namespace Sandbox3D::Engine
         [[nodiscard]] static AssetOperatingMode GetOperatingMode() noexcept;
         [[nodiscard]] static ID3D12Device* GetDevice() noexcept;
 
-        // Batched GPU upload and deferred fence retirement controls
+        // Batched GPU upload, live hot-reload polling, and deferred fence retirement controls
         static void BeginUploadBatch();
         static void EndUploadBatch(bool waitForCompletion = false);
         static size_t CollectGarbage() noexcept;
+        static size_t PollHotReloads();
+        [[nodiscard]] static uint64_t GetShaderGeneration() noexcept;
         static void WaitForGpuIdle();
 
         // Workspace directory discovery (Editor mode)

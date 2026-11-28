@@ -230,6 +230,7 @@ namespace Sandbox3D::Core
 
                 Time::UpdateFrame(static_cast<float>(frameDeltaTime));
                 (void)Engine::Assets::CollectGarbage();
+                (void)Engine::Assets::PollHotReloads();
 
                 // Fixed simulation parameters derived dynamically from m_targetUps
                 const double fixedTimeStep = 1.0 / m_targetUps;

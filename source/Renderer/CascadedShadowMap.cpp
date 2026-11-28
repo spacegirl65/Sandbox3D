@@ -13,9 +13,9 @@
 
 namespace Sandbox3D::Renderer
 {
-    void CascadedShadowMap::Initialise(ID3D12Device* device, ID3D12RootSignature* rootSignature)
+    void CascadedShadowMap::RebuildShaderPipeline(ID3D12Device* device, ID3D12RootSignature* rootSignature)
     {
-        if (!device || !rootSignature || m_isInitialised)
+        if (!device || !rootSignature)
         {
             return;
         }
@@ -58,6 +58,16 @@ namespace Sandbox3D::Renderer
             shadowDepthBias,
             shadowSlopeBias
         );
+    }
+
+    void CascadedShadowMap::Initialise(ID3D12Device* device, ID3D12RootSignature* rootSignature)
+    {
+        if (!device || !rootSignature || m_isInitialised)
+        {
+            return;
+        }
+
+        RebuildShaderPipeline(device, rootSignature);
 
         // Allocate single Direct3D 12 depth-stencil resource Texture2DArray (2048 x 2048 x 4 slices)
         D3D12_HEAP_PROPERTIES heapProps{};

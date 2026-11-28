@@ -1,12 +1,14 @@
 // Copyright © 2026 spacegirl65. All Rights Reserved.
 
 #include "Assets.h"
+#include "AssetWatcher.h"
 #include "Core/Logger.h"
 #include "Renderer/ShaderCache.h"
 
 #include <algorithm>
 #include <format>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace Sandbox3D::Engine
@@ -31,6 +33,9 @@ namespace Sandbox3D::Engine
 
             AssetUploadContext                               uploadContext;
             ArchiveMountTable                                mountTable;
+            AssetWatcher                                     watcher;
+            uint64_t                                         shaderGeneration{ 1 };
+            std::unordered_map<std::string, uint64_t>        suppressedSaveTimestamps;
 
             std::vector<AssetDirectoryEntry>                 directoryEntries;
             std::unordered_map<AssetId, size_t>              directoryIndexById;
@@ -41,6 +46,20 @@ namespace Sandbox3D::Engine
             AssetPool<Renderer::Material>                    materialPool;
             AssetPool<Renderer::Shader>                      shaderPool;
         };
+
+        [[nodiscard]] uint64_t ReadLastWriteTicks(const std::filesystem::path& path) noexcept
+        {
+            std::error_code ec;
+            const auto wt = std::filesystem::last_write_time(path, ec);
+            return ec ? 0ull : static_cast<uint64_t>(wt.time_since_epoch().count());
+        }
+
+        [[nodiscard]] std::string NormaliseDiskKey(const std::filesystem::path& path)
+        {
+            std::error_code ec;
+            const std::filesystem::path canonical = std::filesystem::weakly_canonical(path, ec);
+            return CanonicaliseAssetPath((ec ? path : canonical).generic_string());
+        }
 
         [[nodiscard]] AssetsState& State() noexcept
         {
@@ -98,6 +117,8 @@ namespace Sandbox3D::Engine
             Renderer::ShaderCache::Get().SetCookedMode(false);
             state.initialised = true;
             RefreshWorkspaceIndex();
+            (void)state.watcher.WatchDirectory(state.workspaceRoot / "resources", "");
+            (void)state.watcher.WatchDirectory(state.workspaceRoot / "source" / "Shaders", "shaders");
         }
         else
         {
@@ -121,6 +142,8 @@ namespace Sandbox3D::Engine
             return;
         }
 
+        state.watcher.Stop();
+        state.suppressedSaveTimestamps.clear();
         state.uploadContext.WaitForIdle();
 
         state.materialPool.Clear();
@@ -167,6 +190,159 @@ namespace Sandbox3D::Engine
     size_t Assets::CollectGarbage() noexcept
     {
         return State().uploadContext.CollectGarbage();
+    }
+
+    uint64_t Assets::GetShaderGeneration() noexcept
+    {
+        return State().shaderGeneration;
+    }
+
+    size_t Assets::PollHotReloads()
+    {
+        AssetsState& state = State();
+        if (!state.initialised || state.mode != AssetOperatingMode::Editor || !state.watcher.IsWatching())
+        {
+            return 0;
+        }
+
+        const std::vector<WatchedFileEvent> events = state.watcher.PollChanges();
+        if (events.empty())
+        {
+            return 0;
+        }
+
+        bool needsIndexRefresh = false;
+        std::unordered_set<AssetId> assetsToReload;
+        std::vector<std::string> modifiedShaderKeys;
+
+        for (const auto& ev : events)
+        {
+            if (ev.action == WatchedFileAction::Added ||
+                ev.action == WatchedFileAction::Removed ||
+                ev.action == WatchedFileAction::Renamed)
+            {
+                needsIndexRefresh = true;
+            }
+
+            if (ev.action == WatchedFileAction::Removed)
+            {
+                continue;
+            }
+
+            std::error_code ec;
+            if (!std::filesystem::exists(ev.diskPath, ec) || !std::filesystem::is_regular_file(ev.diskPath, ec))
+            {
+                continue;
+            }
+
+            const std::string diskKey = NormaliseDiskKey(ev.diskPath);
+            if (const auto supIt = state.suppressedSaveTimestamps.find(diskKey);
+                supIt != state.suppressedSaveTimestamps.end())
+            {
+                const uint64_t currentTicks = ReadLastWriteTicks(ev.diskPath);
+                state.suppressedSaveTimestamps.erase(supIt);
+                if (currentTicks != 0ull && currentTicks == supIt->second)
+                {
+                    continue;
+                }
+            }
+
+            const std::string combinedLogical = ev.logicalPrefix.empty()
+                ? ev.relativePath.generic_string()
+                : std::format("{}/{}", ev.logicalPrefix, ev.relativePath.generic_string());
+
+            const ArchiveCategory category = ClassifyAssetExtension(combinedLogical);
+            if (category == ArchiveCategory::Unknown)
+            {
+                continue;
+            }
+
+            if (category == ArchiveCategory::Shaders)
+            {
+                modifiedShaderKeys.push_back(diskKey);
+            }
+            else
+            {
+                assetsToReload.insert(AssetId::FromPath(combinedLogical));
+            }
+        }
+
+        if (needsIndexRefresh)
+        {
+            RefreshWorkspaceIndex();
+        }
+        else
+        {
+            // Refresh cached file sizes on modified directory entries
+            for (const AssetId id : assetsToReload)
+            {
+                if (const auto it = state.directoryIndexById.find(id); it != state.directoryIndexById.end())
+                {
+                    std::error_code ec;
+                    AssetDirectoryEntry& dirEntry = state.directoryEntries[it->second];
+                    if (!dirEntry.diskPath.empty() && std::filesystem::exists(dirEntry.diskPath, ec))
+                    {
+                        dirEntry.byteSize = static_cast<uint64_t>(std::filesystem::file_size(dirEntry.diskPath, ec));
+                    }
+                }
+            }
+        }
+
+        size_t reloadedCount = 0;
+
+        for (const AssetId id : assetsToReload)
+        {
+            if (Reload(id))
+            {
+                ++reloadedCount;
+                if (const auto* entry = FindDirectoryEntry(id))
+                {
+                    Core::Logger::LogInfo(std::format("[Assets] Hot-reloaded '{}'.", entry->canonicalPath));
+                }
+            }
+        }
+
+        if (!modifiedShaderKeys.empty())
+        {
+            std::vector<AssetId> affectedShaderIds;
+            for (const auto& [shaderId, desc] : state.shaderDescriptors)
+            {
+                const auto deps = Renderer::ShaderCache::Get().ResolveDependencies(desc.diskPath);
+                bool matched = false;
+                for (const auto& dep : deps)
+                {
+                    const std::string depKey = NormaliseDiskKey(dep);
+                    if (std::find(modifiedShaderKeys.begin(), modifiedShaderKeys.end(), depKey) != modifiedShaderKeys.end())
+                    {
+                        matched = true;
+                        break;
+                    }
+                }
+
+                if (matched)
+                {
+                    affectedShaderIds.push_back(shaderId);
+                }
+            }
+
+            bool anyShaderReloaded = false;
+            for (const AssetId shaderId : affectedShaderIds)
+            {
+                if (Reload(shaderId))
+                {
+                    anyShaderReloaded = true;
+                    ++reloadedCount;
+                }
+            }
+
+            if (anyShaderReloaded)
+            {
+                ++state.shaderGeneration;
+                Core::Logger::LogInfo(std::format("[Assets] Hot-reloaded {} shader stage(s).", affectedShaderIds.size()));
+            }
+        }
+
+        return reloadedCount;
     }
 
     void Assets::WaitForGpuIdle()
@@ -552,7 +728,10 @@ namespace Sandbox3D::Engine
 
             if (saveToDisk)
             {
-                (void)material.SaveToTextFile(diskPath);
+                if (material.SaveToTextFile(diskPath))
+                {
+                    state.suppressedSaveTimestamps[NormaliseDiskKey(diskPath)] = ReadLastWriteTicks(diskPath);
+                }
             }
 
             std::error_code ec;
@@ -603,6 +782,8 @@ namespace Sandbox3D::Engine
         {
             return false;
         }
+
+        state.suppressedSaveTimestamps[NormaliseDiskKey(diskPath)] = ReadLastWriteTicks(diskPath);
 
         std::error_code ec;
         const uint64_t byteSize = static_cast<uint64_t>(std::filesystem::file_size(diskPath, ec));
@@ -709,6 +890,7 @@ namespace Sandbox3D::Engine
                         return false;
                     }
                     (void)state.shaderPool.ReplaceInPlace(handle, std::move(updated));
+                    ++state.shaderGeneration;
                     return true;
                 }
                 catch (...)

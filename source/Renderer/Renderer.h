@@ -242,6 +242,7 @@ namespace Sandbox3D::Renderer
             bool offscreen
         );
         void CreateOffscreenTarget(ID3D12Device* device);
+        void BuildShaderPipelines(ID3D12Device* device);
         void InitialiseTextureResources(ID3D12Device* device, ID3D12CommandQueue* commandQueue);
         void UpdatePostProcessSrv(ID3D12Device* device) noexcept;
         void CreateBloomResources(ID3D12Device* device);
@@ -354,6 +355,7 @@ namespace Sandbox3D::Renderer
         size_t                                      m_cachedTotalTriangles{ 0 };
         size_t                                      m_cachedTotalVertices{ 0 };
         size_t                                      m_cachedVisibleMeshCount{ 0 };
+        uint64_t                                    m_observedShaderGeneration{ 0 };
         bool                                        m_forceTelemetryUpdate{ true };
         inline static bool                          s_initialised{ false };
     };

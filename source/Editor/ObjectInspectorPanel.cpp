@@ -1308,7 +1308,7 @@ namespace Sandbox3D::Editor
                             }
                             else
                             {
-                                ImGui::TextDisabled("Not currently resident in GPU memory.");
+                                ImGui::TextDisabled("Asset not currently loaded.");
                             }
                         }
                     }
