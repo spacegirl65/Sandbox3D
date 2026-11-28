@@ -591,21 +591,6 @@ namespace Sandbox3D::Editor
 
                 const Engine::LightType activeType = light.GetLightType();
 
-                if (activeType == Engine::LightType::Directional || activeType == Engine::LightType::Spot)
-                {
-                    InspectorRow("Direction");
-                    const Maths::Vec3 currentDir = light.GetDirection3();
-                    float dir[3] = { currentDir.x, currentDir.y, currentDir.z };
-                    if (DragFloatsFormatted("##LightDirection", dir, 3, 0.02f, -1.0f, 1.0f))
-                    {
-                        const Maths::Vec3 newDir(dir[0], dir[1], dir[2]);
-                        if (newDir.LengthSquared() > 1e-6f)
-                        {
-                            light.SetDirection(newDir);
-                        }
-                    }
-                }
-
                 if (activeType == Engine::LightType::Point || activeType == Engine::LightType::Spot)
                 {
                     InspectorRow("Range");
