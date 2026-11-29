@@ -86,6 +86,7 @@ tools/terrain/lidar_composite_dtm-*
 *.ipynb
 .ipynb_checkpoints/
 
-# Local world-building notes
+# Local world-building notes and texture source manifest
 lore.md
+resources/texture_sources.md
 
