@@ -555,6 +555,65 @@ namespace Sandbox3D::Editor
             ImGui::PopStyleVar();
             ImGui::Separator();
         }
+
+        [[nodiscard]] std::string EllipsizeTextToWidth(std::string_view text, float maxWidth)
+        {
+            if (text.empty() || maxWidth <= 0.0f || ImGui::CalcTextSize(text.data(), text.data() + text.size()).x <= maxWidth)
+            {
+                return std::string(text);
+            }
+
+            constexpr std::string_view ellipsis = "...";
+            const float ellipsisWidth = ImGui::CalcTextSize(ellipsis.data(), ellipsis.data() + ellipsis.size()).x;
+            if (ellipsisWidth >= maxWidth)
+            {
+                return std::string(ellipsis);
+            }
+
+            size_t low  = 0;
+            size_t high = text.size();
+            while (low < high)
+            {
+                const size_t mid = low + (high - low + 1) / 2;
+                const float prefixWidth = ImGui::CalcTextSize(text.data(), text.data() + mid).x;
+                if (prefixWidth + ellipsisWidth <= maxWidth)
+                {
+                    low = mid;
+                }
+                else
+                {
+                    high = mid - 1;
+                }
+            }
+
+            std::string result(text.substr(0, low));
+            result += ellipsis;
+            return result;
+        }
+
+        [[nodiscard]] float ComputeComboPopupWidth(
+            float comboWidth,
+            std::span<const SearchableOption> options,
+            float extraRightPadding)
+        {
+            const ImGuiStyle& style = ImGui::GetStyle();
+            float maxLabelWidth = 0.0f;
+            for (const SearchableOption& option : options)
+            {
+                if (option.label && option.label[0] != '\0')
+                {
+                    maxLabelWidth = std::max(maxLabelWidth, ImGui::CalcTextSize(option.label).x);
+                }
+            }
+
+            const float requiredWidth = maxLabelWidth + style.WindowPadding.x * 2.0f + style.ScrollbarSize + extraRightPadding;
+            float targetWidth = std::max(comboWidth, requiredWidth);
+            if (const ImGuiViewport* viewport = ImGui::GetMainViewport())
+            {
+                targetWidth = std::min(targetWidth, viewport->WorkSize.x * 0.85f);
+            }
+            return targetWidth;
+        }
     }
 
     int DrawSearchablePickerList(
@@ -639,8 +698,16 @@ namespace Sandbox3D::Editor
         ImFont* italicFont)
     {
         int clickedIndex = -1;
-        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-        if (ImGui::BeginCombo(id, preview))
+        const ImGuiStyle& style = ImGui::GetStyle();
+        const float comboWidth  = ImGui::GetContentRegionAvail().x;
+        const float textMaxW    = comboWidth - ImGui::GetFrameHeight() - style.FramePadding.x * 2.0f - style.ItemInnerSpacing.x;
+        const std::string ellipsisedPreview = EllipsizeTextToWidth(preview ? preview : "", textMaxW);
+
+        constexpr float pickerExtraPadding = 16.0f;
+        const float popupWidth = ComputeComboPopupWidth(comboWidth, options, pickerExtraPadding);
+        ImGui::SetNextWindowSizeConstraints(ImVec2(popupWidth, 0.0f), ImVec2(popupWidth, FLT_MAX));
+        ImGui::SetNextItemWidth(comboWidth);
+        if (ImGui::BeginCombo(id, ellipsisedPreview.c_str()))
         {
             clickedIndex = DrawSearchablePickerList(id, options, maxVisibleItems, italicFont, /* closePopupOnSelect = */ true);
             ImGui::EndCombo();
@@ -656,8 +723,16 @@ namespace Sandbox3D::Editor
         ImFont* italicFont)
     {
         int toggledIndex = -1;
-        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
-        if (ImGui::BeginCombo(id, preview))
+        const ImGuiStyle& style = ImGui::GetStyle();
+        const float comboWidth  = ImGui::GetContentRegionAvail().x;
+        const float textMaxW    = comboWidth - ImGui::GetFrameHeight() - style.FramePadding.x * 2.0f - style.ItemInnerSpacing.x;
+        const std::string ellipsisedPreview = EllipsizeTextToWidth(preview ? preview : "", textMaxW);
+
+        const float checklistExtraPadding = ImGui::GetFrameHeight() + style.ItemInnerSpacing.x + 16.0f;
+        const float popupWidth = ComputeComboPopupWidth(comboWidth, options, checklistExtraPadding);
+        ImGui::SetNextWindowSizeConstraints(ImVec2(popupWidth, 0.0f), ImVec2(popupWidth, FLT_MAX));
+        ImGui::SetNextItemWidth(comboWidth);
+        if (ImGui::BeginCombo(id, ellipsisedPreview.c_str()))
         {
             ImGui::PushID(id);
             const ImGuiID pickerId       = ImGui::GetID("##ChecklistRoot");
