@@ -1,0 +1,12 @@
+name = Titanium Brushed
+shader = StandardPBR
+albedo = 1, 1, 1, 1
+roughness = 1
+metallic = 1
+specular = 1
+emissive = 0, 0, 0
+light_channels = Default | Character
+flags = None
+albedo_texture = shared/textures/titanium_brushed/titanium_brushed_albedo.dds
+normal_texture = shared/textures/titanium_brushed/titanium_brushed_normal.dds
+roughness_texture = shared/textures/titanium_brushed/titanium_brushed_orm.dds
