@@ -683,22 +683,36 @@ namespace Sandbox3D::Engine
             return LoadInternal<Renderer::Shader>(id, shaderKey);
         }
 
-        // Resolve loose HLSL path in Editor mode and delegate compilation/caching to ShaderCache
-        std::string normFile = CanonicaliseAssetPath(shaderPath);
-        constexpr std::string_view shadersPrefix = "shaders/";
-        if (normFile.starts_with(shadersPrefix))
+        // Resolve loose HLSL path in Editor mode, preserving original on-disk casing for ShaderCache filenames
+        std::filesystem::path hlslDiskPath;
+        if (const AssetDirectoryEntry* dirEntry = FindDirectoryEntry(AssetId::FromPath(shaderPath));
+            dirEntry && !dirEntry->diskPath.empty())
         {
-            normFile.erase(0, shadersPrefix.size());
+            hlslDiskPath = dirEntry->diskPath;
         }
-
-        const std::filesystem::path baseRoot = state.workspaceRoot.empty()
-            ? std::filesystem::current_path()
-            : state.workspaceRoot;
-
-        std::filesystem::path hlslDiskPath = baseRoot / "source" / "Shaders" / normFile;
-        if (!std::filesystem::exists(hlslDiskPath) && std::filesystem::exists(shaderPath))
+        else
         {
-            hlslDiskPath = std::filesystem::path(shaderPath);
+            std::error_code ec;
+            const std::filesystem::path directPath(shaderPath);
+            if (std::filesystem::exists(directPath, ec))
+            {
+                hlslDiskPath = directPath;
+            }
+            else
+            {
+                std::string normFile = CanonicaliseAssetPath(shaderPath);
+                constexpr std::string_view shadersPrefix = "shaders/";
+                if (normFile.starts_with(shadersPrefix))
+                {
+                    normFile.erase(0, shadersPrefix.size());
+                }
+
+                const std::filesystem::path baseRoot = state.workspaceRoot.empty()
+                    ? std::filesystem::current_path()
+                    : state.workspaceRoot;
+
+                hlslDiskPath = baseRoot / "source" / "Shaders" / normFile;
+            }
         }
 
         try
@@ -937,6 +951,60 @@ namespace Sandbox3D::Engine
     bool Assets::Reload(std::string_view path)
     {
         return Reload(AssetId::FromPath(path));
+    }
+
+    size_t Assets::RefreshShadersFromCache()
+    {
+        AssetsState& state = State();
+        if (!state.initialised || state.mode != AssetOperatingMode::Editor)
+        {
+            return 0;
+        }
+
+        size_t refreshedCount = 0;
+        bool anyBytecodeChanged = false;
+
+        for (const auto& [shaderId, desc] : state.shaderDescriptors)
+        {
+            const auto handle = state.shaderPool.FindHandle(shaderId);
+            if (!handle.IsValid())
+            {
+                continue;
+            }
+
+            try
+            {
+                Renderer::Shader updated;
+                updated.CompileFromFile(desc.diskPath, desc.entryPoint, desc.stage);
+                if (updated.GetBufferSize() == 0)
+                {
+                    continue;
+                }
+
+                const Renderer::Shader* existing = state.shaderPool.TryGet(handle);
+                const bool changed = !existing ||
+                    existing->GetBufferSize() != updated.GetBufferSize() ||
+                    std::memcmp(existing->GetBufferPointer(), updated.GetBufferPointer(), updated.GetBufferSize()) != 0;
+
+                if (changed)
+                {
+                    (void)state.shaderPool.ReplaceInPlace(handle, std::move(updated));
+                    anyBytecodeChanged = true;
+                }
+                ++refreshedCount;
+            }
+            catch (const std::exception& e)
+            {
+                Core::Logger::LogError(std::format("[Assets] Failed to refresh shader '{}': {}", desc.diskPath.filename().string(), e.what()));
+            }
+        }
+
+        if (anyBytecodeChanged)
+        {
+            ++state.shaderGeneration;
+        }
+
+        return refreshedCount;
     }
 
     void Assets::ResolveMaterialTextures(Renderer::Material& material)

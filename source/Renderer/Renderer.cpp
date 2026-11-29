@@ -115,6 +115,11 @@ namespace Sandbox3D::Renderer
             m_clearColor
         );
 
+        if (!m_offscreenMode && Engine::Assets::IsInitialised())
+        {
+            (void)Engine::Assets::RefreshShadersFromCache();
+        }
+
         BuildShaderPipelines(device);
         m_observedShaderGeneration = Engine::Assets::IsInitialised() ? Engine::Assets::GetShaderGeneration() : 0ull;
 

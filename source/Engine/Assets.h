@@ -130,6 +130,9 @@ namespace Sandbox3D::Engine
         static bool Reload(AssetId id);
         static bool Reload(std::string_view path);
 
+        // Re-loads all resident shader stages via ShaderCache (loading cached .cso files or recompiling if stale)
+        static size_t RefreshShadersFromCache();
+
         // O(1) non-owning pointer retrieval from the typed pool
         template<typename T>
         [[nodiscard]] static T* TryGet(AssetHandle<T> handle) noexcept
