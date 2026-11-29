@@ -60,7 +60,7 @@ int main()
     assert(ClassifyAssetExtension("audio/thruster.aud") == ArchiveCategory::Audio);
     assert(ClassifyAssetExtension("shared/fonts/spacemono/SpaceMono-Regular.ttf") == ArchiveCategory::Fonts);
     assert(ClassifyAssetExtension("ui/hud.ui") == ArchiveCategory::Interface);
-    assert(ClassifyAssetExtension("scenes/orbit.scene") == ArchiveCategory::Scenes);
+    assert(ClassifyAssetExtension("scenes/orbit.scene") == ArchiveCategory::World);
     assert(!IsSupportedAssetPath("tools/terrain/SD68ne_DTM_1m.tif"));
     assert(!IsSupportedAssetPath("resources/shared/fonts/spacemono/OFL.txt"));
     assert(!IsSupportedAssetPath("resources/entities/.gitkeep"));

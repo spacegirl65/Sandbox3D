@@ -60,7 +60,7 @@ namespace Sandbox3D::Editor
             return AssetItemIcon::Audio;
         case Engine::ArchiveCategory::Physics:
         case Engine::ArchiveCategory::Interface:
-        case Engine::ArchiveCategory::Scenes:
+        case Engine::ArchiveCategory::World:
         case Engine::ArchiveCategory::Unknown:
         default:
             return AssetItemIcon::File;

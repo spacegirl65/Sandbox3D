@@ -245,7 +245,7 @@ namespace Sandbox3D::Editor
             case Engine::ArchiveCategory::Audio:     return "Audio";
             case Engine::ArchiveCategory::Fonts:     return "Font";
             case Engine::ArchiveCategory::Interface: return "Interface";
-            case Engine::ArchiveCategory::Scenes:    return "Scene";
+            case Engine::ArchiveCategory::World:     return "World";
             case Engine::ArchiveCategory::Unknown:
             default:                                 return "File";
             }

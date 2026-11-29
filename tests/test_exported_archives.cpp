@@ -50,7 +50,7 @@ int main(int argc, char* argv[])
         "Audio01.3da",
         "Fonts.3da",
         "Interface.3da",
-        "Scenes.3da"
+        "World.3da"
     };
 
     for (const std::string_view archiveName : expectedArchives)

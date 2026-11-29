@@ -24,7 +24,7 @@ namespace Sandbox3D::Engine
         Audio     = 6,
         Fonts     = 7,
         Interface = 8,
-        Scenes    = 9,
+        World     = 9,
         Count     = 10,
         Unknown   = 0xFFFFFFFFu
     };
@@ -58,7 +58,7 @@ namespace Sandbox3D::Engine
         case ArchiveCategory::Audio:     return "Audio";
         case ArchiveCategory::Fonts:     return "Fonts";
         case ArchiveCategory::Interface: return "Interface";
-        case ArchiveCategory::Scenes:    return "Scenes";
+        case ArchiveCategory::World:     return "World";
         default:                         return "Unknown";
         }
     }
@@ -203,7 +203,7 @@ namespace Sandbox3D::Engine
         }
         if (Detail::EqualsIgnoreCase(ext, ".scene") || Detail::EqualsIgnoreCase(ext, ".prefab"))
         {
-            return ArchiveCategory::Scenes;
+            return ArchiveCategory::World;
         }
 
         return ArchiveCategory::Unknown;

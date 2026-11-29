@@ -67,7 +67,7 @@ int main()
     assert(std::filesystem::exists(testArchiveDir / "Audio01.3da"));
     assert(std::filesystem::exists(testArchiveDir / "Fonts.3da"));
     assert(std::filesystem::exists(testArchiveDir / "Interface.3da"));
-    assert(std::filesystem::exists(testArchiveDir / "Scenes.3da"));
+    assert(std::filesystem::exists(testArchiveDir / "World.3da"));
     std::cout << "  Passed: All 10 empty .3da category archives written and validated (64-byte S3DA header).\n";
 
     std::cout << "[Test] Verifying 64-byte payload alignment, multi-shard splitting, and *Patch.3da overrides...\n";
