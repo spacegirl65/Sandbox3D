@@ -20,6 +20,7 @@ namespace Sandbox3D::Renderer
             row_major float4x4 world;
             float4             colorTint;
             float4             materialParams;
+            uint4              textureFlags;
         };
 
         #define morphParams materialParams
@@ -133,6 +134,7 @@ namespace Sandbox3D::Renderer
             float3 position : POSITION;
             float3 normal   : NORMAL;
             float4 color    : COLOR;
+            float2 texCoord : TEXCOORD0;
         };
 
         struct VertexOutput
@@ -142,6 +144,7 @@ namespace Sandbox3D::Renderer
             float4 color          : COLOR;
             float3 worldPosition  : TEXCOORD0;
             float4 materialParams : TEXCOORD1;
+            float2 texCoord       : TEXCOORD2;
         };
 
         VertexOutput VSMain(VertexInput input, uint instanceId : SV_InstanceID)
@@ -156,6 +159,7 @@ namespace Sandbox3D::Renderer
                 output.worldPosition  = mul(float4(input.position, 1.0f), inst.world).xyz;
                 output.color          = input.color * inst.colorTint;
                 output.materialParams = inst.materialParams;
+                output.texCoord       = input.texCoord;
             }
             else
             {
@@ -164,6 +168,7 @@ namespace Sandbox3D::Renderer
                 output.worldPosition  = mul(float4(input.position, 1.0f), g_world).xyz;
                 output.color          = input.color;
                 output.materialParams = float4(0.5f, 0.0f, 0.5f, 1.0f);
+                output.texCoord       = input.texCoord;
             }
 
             return output;

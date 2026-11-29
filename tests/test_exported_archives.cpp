@@ -107,8 +107,8 @@ int main(int argc, char* argv[])
     assert(Assets::GetOperatingMode() == AssetOperatingMode::Exported);
 
     // Verify cooked HLSL shader stages load directly from Shaders.3da without touching source/Shaders
-    const auto stdVs = Assets::LoadShader("source/Shaders/Standard.hlsl", "VSMain", Renderer::ShaderStage::Vertex);
-    const auto stdPs = Assets::LoadShader("source/Shaders/Standard.hlsl", "PSMain", Renderer::ShaderStage::Pixel);
+    const auto stdVs = Assets::LoadShader("source/Shaders/StandardPBR.hlsl", "VSMain", Renderer::ShaderStage::Vertex);
+    const auto stdPs = Assets::LoadShader("source/Shaders/StandardPBR.hlsl", "PSMain", Renderer::ShaderStage::Pixel);
     const auto ppBloom = Assets::LoadShader("source/Shaders/PostProcess.hlsl", "BloomPrefilterPS", Renderer::ShaderStage::Pixel);
     const auto shadowVs = Assets::LoadShader("source/Shaders/DepthOnlyPass.hlsl", "VSMain", Renderer::ShaderStage::Vertex);
     assert(stdVs.IsValid() && Assets::TryGet(stdVs)->GetBufferSize() > 0);

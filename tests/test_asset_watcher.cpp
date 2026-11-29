@@ -60,7 +60,7 @@ int main()
     const std::filesystem::path matFile = tempWorkspace / "resources" / "shared" / "materials" / "live_test.mat";
     {
         std::ofstream out(matFile, std::ios::trunc);
-        out << "name = LiveTest\nshader = Standard\nroughness = 0.25\nmetallic = 0.0\n";
+        out << "name = LiveTest\nshader = StandardPBR\nroughness = 0.25\nmetallic = 0.0\n";
     }
 
     const std::filesystem::path headerFile = tempWorkspace / "source" / "Shaders" / "LiveCommon.hlsli";
@@ -90,7 +90,7 @@ int main()
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     {
         std::ofstream out(matFile, std::ios::trunc);
-        out << "name = LiveTest\nshader = Standard\nroughness = 0.85\nmetallic = 1.0\n";
+        out << "name = LiveTest\nshader = StandardPBR\nroughness = 0.85\nmetallic = 1.0\n";
     }
     {
         std::ofstream out(headerFile, std::ios::trunc);

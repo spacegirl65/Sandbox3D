@@ -404,15 +404,15 @@ namespace Sandbox3D::Editor
             const std::string& currentShader = material.GetShaderName();
             const std::array<SearchableOption, 2> shaderOptions =
             {{
-                { "Standard", currentShader == "Standard" && !material.IsUnlit() },
-                { "Unlit",    material.IsUnlit() }
+                { "StandardPBR", currentShader == "StandardPBR" && !material.IsUnlit() },
+                { "Unlit",       material.IsUnlit() }
             }};
-            const char* shaderPreview = material.IsUnlit() ? "Unlit" : (currentShader.empty() ? "Standard" : currentShader.c_str());
+            const char* shaderPreview = material.IsUnlit() ? "Unlit" : (currentShader.empty() ? "StandardPBR" : currentShader.c_str());
             const int pickedShader = DrawSearchableCombo("##MatShader", shaderPreview, shaderOptions, 4, italicFont);
-            if (pickedShader == 0 && (material.IsUnlit() || currentShader != "Standard"))
+            if (pickedShader == 0 && (material.IsUnlit() || currentShader != "StandardPBR"))
             {
                 material.SetUnlit(false);
-                material.SetShaderName("Standard");
+                material.SetShaderName("StandardPBR");
                 result.modifiedImmediate = true;
             }
             else if (pickedShader == 1 && !material.IsUnlit())
@@ -508,9 +508,9 @@ namespace Sandbox3D::Editor
                 if (ImGui::Checkbox("Unlit##MatFlag", &unlit))
                 {
                     material.SetUnlit(unlit);
-                    if (!unlit && material.GetShaderName() == "Unlit")
+                    if (!unlit && (material.GetShaderName() == "Unlit" || material.GetShaderName() == "Standard"))
                     {
-                        material.SetShaderName("Standard");
+                        material.SetShaderName("StandardPBR");
                     }
                     result.modifiedImmediate = true;
                 }

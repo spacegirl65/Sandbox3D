@@ -5,20 +5,28 @@
 TextureCube g_celestialCube : register(t32);
 SamplerState g_celestialSampler : register(s1);
 
+Texture2D    g_texAlbedo    : register(t49);
+Texture2D    g_texNormal    : register(t50);
+Texture2D    g_texRoughness : register(t51);
+SamplerState g_materialSampler : register(s0);
+
 struct VertexInput
 {
     float3 position : POSITION;
     float3 normal   : NORMAL;
     float4 color    : COLOR;
+    float2 texCoord : TEXCOORD0;
 };
 
 struct VertexOutput
 {
-    float4 position       : SV_POSITION;
-    float3 worldNormal    : NORMAL;
-    float4 color          : COLOR;
+    float4 position     : SV_POSITION;
+    float3 worldNormal  : NORMAL;
+    float4 color        : COLOR;
     float3 worldPosition  : TEXCOORD0;
     float4 materialParams : TEXCOORD1;
+    float2 texCoord       : TEXCOORD2;
+    nointerpolation uint textureFlags : TEXCOORD3;
 };
 
 // Vertex shader stage
@@ -35,6 +43,8 @@ VertexOutput VSMain(VertexInput input, uint instanceId : SV_InstanceID)
         output.worldPosition  = mul(float4(input.position, 1.0f), inst.world).xyz;
         output.color          = input.color * inst.colorTint;
         output.materialParams = inst.materialParams;
+        output.texCoord       = input.texCoord;
+        output.textureFlags   = inst.textureFlags.x;
     }
     else
     {
@@ -43,6 +53,8 @@ VertexOutput VSMain(VertexInput input, uint instanceId : SV_InstanceID)
         output.worldPosition  = mul(float4(input.position, 1.0f), g_world).xyz;
         output.color          = input.color;
         output.materialParams = float4(0.5f, 0.0f, 0.5f, 1.0f);
+        output.texCoord       = input.texCoord;
+        output.textureFlags   = 0u;
     }
 
     return output;
@@ -174,9 +186,19 @@ float4 PSMain(VertexOutput input) : SV_TARGET
 {
     const float3 N_geom = normalize(input.worldNormal);
 
-    // Unpack dynamic PBR material attributes transmitted via instance buffer
-    const float3 albedo    = saturate(input.color.rgb);
-    const float  baseRough = clamp(input.materialParams.x, 0.04f, 1.0f);
+    // Unpack dynamic PBR material attributes transmitted via instance buffer and optional material textures
+    float3 albedo = saturate(input.color.rgb);
+    if ((input.textureFlags & 1u) != 0u)
+    {
+        albedo *= g_texAlbedo.Sample(g_materialSampler, input.texCoord).rgb;
+    }
+
+    float baseRough = clamp(input.materialParams.x, 0.04f, 1.0f);
+    if ((input.textureFlags & 4u) != 0u)
+    {
+        baseRough = clamp(baseRough * g_texRoughness.Sample(g_materialSampler, input.texCoord).g, 0.04f, 1.0f);
+    }
+
     const float  metallic  = saturate(input.materialParams.y);
     const float  specular  = saturate(input.materialParams.z);
     const float  ao        = saturate(input.materialParams.w);
@@ -192,7 +214,25 @@ float4 PSMain(VertexOutput input) : SV_TARGET
 
     // Procedural brushed micro-grain & shimmer (fine-grain crystalline micro-structure for satin titanium)
     const float grainNoise = EvaluateMicroGrain(input.worldPosition, T, B) * metallic * polarBlend;
-    const float3 N = normalize(N_geom + B * (grainNoise * 0.025f));
+    float3 N = normalize(N_geom + B * (grainNoise * 0.025f));
+
+    if ((input.textureFlags & 2u) != 0u)
+    {
+        const float3 tangentNormal = g_texNormal.Sample(g_materialSampler, input.texCoord).xyz * 2.0f - 1.0f;
+        const float3 dp1 = ddx(input.worldPosition);
+        const float3 dp2 = ddy(input.worldPosition);
+        const float2 duv1 = ddx(input.texCoord);
+        const float2 duv2 = ddy(input.texCoord);
+        const float3 dp2perp = cross(dp2, N);
+        const float3 dp1perp = cross(N, dp1);
+        const float3 T_uv = dp2perp * duv1.x + dp1perp * duv2.x;
+        const float3 B_uv = dp2perp * duv1.y + dp1perp * duv2.y;
+        const float invMax = rsqrt(max(dot(T_uv, T_uv), dot(B_uv, B_uv)));
+        if (isfinite(invMax))
+        {
+            N = normalize(T_uv * (tangentNormal.x * invMax) + B_uv * (tangentNormal.y * invMax) + N * tangentNormal.z);
+        }
+    }
 
     // Subtle micro-roughness crystalline shimmer
     const float roughness = clamp(baseRough + grainNoise * 0.025f, 0.04f, 1.0f);

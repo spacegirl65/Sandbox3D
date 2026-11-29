@@ -29,10 +29,14 @@ namespace Sandbox3D::Renderer
             Maths::Vec4 morphParams{ 0.0f, 0.0f, 0.0f, 0.0f };
             Maths::Vec4 materialParams;
         };
+        uint32_t textureFlags{ 0u };
+        uint32_t padding0{ 0u };
+        uint32_t padding1{ 0u };
+        uint32_t padding2{ 0u };
     };
 
     using GpuInstanceData = InstanceData;
-    static_assert(sizeof(InstanceData) == 160, "InstanceData must be exactly 160 bytes");
+    static_assert(sizeof(InstanceData) == 176, "InstanceData must be exactly 176 bytes");
 
     // Represents an active instance of a Mesh placed in the 3D world with a 64-bit transform
     struct RenderItem

@@ -1,5 +1,5 @@
 name = Titanium
-shader = Standard
+shader = StandardPBR
 albedo = 0.82, 0.8, 0.78, 1
 roughness = 0.15
 metallic = 1

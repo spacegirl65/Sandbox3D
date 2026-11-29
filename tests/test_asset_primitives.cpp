@@ -38,7 +38,7 @@ int main()
     // Compile-time constexpr FNV-1a and path normalisation checks
     static_assert(AssetId::FromPath("resources/entities/character.mesh") == AssetId::FromPath("entities/Character.MESH"));
     static_assert(AssetId::FromPath("resources\\environment\\terrain\\garsdale.trn") == AssetId::FromPath("environment/terrain/garsdale.trn"));
-    static_assert(AssetId::FromPath("source/Shaders/Standard.hlsl") == AssetId::FromPath("shaders/standard.hlsl"));
+    static_assert(AssetId::FromPath("source/Shaders/StandardPBR.hlsl") == AssetId::FromPath("shaders/standardpbr.hlsl"));
     static_assert(!AssetId::FromPath("").IsValid());
     static_assert(!AssetId::FromPath("resources/").IsValid());
 
@@ -49,9 +49,9 @@ int main()
     std::cout << "  Passed: CanonicaliseAssetPath and constexpr AssetId::FromPath match.\n";
 
     std::cout << "[Test] Verifying strictly sorted .3da extension classification...\n";
-    assert(ClassifyAssetExtension("Standard.hlsl") == ArchiveCategory::Shaders);
+    assert(ClassifyAssetExtension("StandardPBR.hlsl") == ArchiveCategory::Shaders);
     assert(ClassifyAssetExtension("SceneBuffers.hlsli") == ArchiveCategory::Shaders);
-    assert(ClassifyAssetExtension("Standard_VS.cso") == ArchiveCategory::Shaders);
+    assert(ClassifyAssetExtension("StandardPBR_VS.cso") == ArchiveCategory::Shaders);
     assert(ClassifyAssetExtension("shared/materials/titanium.mat") == ArchiveCategory::Materials);
     assert(ClassifyAssetExtension("entities/character.mesh") == ArchiveCategory::Meshes);
     assert(ClassifyAssetExtension("environment/celestial/gaia_dr3_photometry_8k.dds") == ArchiveCategory::Textures);

@@ -54,7 +54,7 @@ namespace Sandbox3D::Renderer
                 ? "Unlit"
                 : (resolvedMaterial && !resolvedMaterial->GetShaderName().empty())
                     ? resolvedMaterial->GetShaderName()
-                    : "Standard";
+                    : "StandardPBR";
 
             const PipelineState* pso = &defaultPso;
             if (shaderName == "Unlit" && unlitPso)

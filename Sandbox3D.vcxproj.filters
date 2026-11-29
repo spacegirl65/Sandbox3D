@@ -298,7 +298,7 @@
     <None Include="source\Shaders\Terrain.hlsl">
       <Filter>Shaders</Filter>
     </None>
-    <None Include="source\Shaders\Standard.hlsl">
+    <None Include="source\Shaders\StandardPBR.hlsl">
       <Filter>Shaders</Filter>
     </None>
     <None Include="source\Shaders\Unlit.hlsl">

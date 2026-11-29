@@ -364,7 +364,7 @@ namespace Sandbox3D::Editor
         }
 
         Renderer::Material newMaterial(candidateName);
-        newMaterial.SetShaderName("Standard");
+        newMaterial.SetShaderName("StandardPBR");
         newMaterial.SetLightChannels(Engine::LightChannel::Default | Engine::LightChannel::Character);
 
         const auto handle = Engine::Assets::CreateMaterial(candidatePath, std::move(newMaterial), true);

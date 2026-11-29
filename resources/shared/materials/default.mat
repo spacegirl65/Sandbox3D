@@ -1,5 +1,5 @@
 name = DefaultMaterial
-shader = Standard
+shader = StandardPBR
 albedo = 1, 1, 1, 1
 roughness = 0.5
 metallic = 0

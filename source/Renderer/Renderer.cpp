@@ -218,16 +218,16 @@ namespace Sandbox3D::Renderer
             D3D12_COMPARISON_FUNC_GREATER_EQUAL
         );
 
-        // Standard mesh shader (source/Shaders/Standard.hlsl)
+        // StandardPBR mesh shader (source/Shaders/StandardPBR.hlsl)
         Shader standardVs;
         Shader standardPs;
-        constexpr std::string_view standardPath = "source/Shaders/Standard.hlsl";
+        constexpr std::string_view standardPath = "source/Shaders/StandardPBR.hlsl";
         if (!tryLoadShaderStage(standardPath, "VSMain", ShaderStage::Vertex, standardVs) ||
             !tryLoadShaderStage(standardPath, "PSMain", ShaderStage::Pixel, standardPs))
         {
             const std::string standardSource = std::string(s_embeddedSceneBuffers) + s_embeddedVertexShaderStage + s_embeddedStandardPixelStage;
-            standardVs.CompileFromSource(standardSource, "EmbeddedStandard.hlsl", "VSMain", ShaderStage::Vertex);
-            standardPs.CompileFromSource(standardSource, "EmbeddedStandard.hlsl", "PSMain", ShaderStage::Pixel);
+            standardVs.CompileFromSource(standardSource, "EmbeddedStandardPBR.hlsl", "VSMain", ShaderStage::Vertex);
+            standardPs.CompileFromSource(standardSource, "EmbeddedStandardPBR.hlsl", "PSMain", ShaderStage::Pixel);
         }
 
         PipelineState standardPso;
@@ -243,7 +243,7 @@ namespace Sandbox3D::Renderer
             /* depthWrite = */ true,
             D3D12_COMPARISON_FUNC_GREATER_EQUAL
         );
-        m_pipelineStates.insert_or_assign("Standard", std::move(standardPso));
+        m_pipelineStates.insert_or_assign("StandardPBR", std::move(standardPso));
 
         // Unlit mesh shader (source/Shaders/Unlit.hlsl)
         Shader unlitVs;
@@ -530,6 +530,10 @@ namespace Sandbox3D::Renderer
         m_gizmoDepthBuffer.Reset();
         m_gizmoDsvHeap.Reset();
         m_bloomRtvHeap.Reset();
+        m_materialTextureBindings.clear();
+        m_nextMaterialSrvSlot = 51;
+        m_defaultWhiteTexture.reset();
+        m_defaultFlatNormalTexture.reset();
         m_srvHeap.Reset();
         m_dynamicConstantBuffer.Shutdown();
         m_gizmoMesh.reset();
@@ -584,7 +588,7 @@ namespace Sandbox3D::Renderer
         {
             return &it->second;
         }
-        auto standardIt = m_pipelineStates.find("Standard");
+        auto standardIt = m_pipelineStates.find("StandardPBR");
         if (standardIt != m_pipelineStates.end())
         {
             return &standardIt->second;
@@ -612,7 +616,7 @@ namespace Sandbox3D::Renderer
         {
             return &it->second;
         }
-        auto standardIt = m_pipelineStates.find("Standard");
+        auto standardIt = m_pipelineStates.find("StandardPBR");
         if (standardIt != m_pipelineStates.end())
         {
             return &standardIt->second;
@@ -844,6 +848,11 @@ namespace Sandbox3D::Renderer
             const D3D12_GPU_DESCRIPTOR_HANDLE gpuHeapStart = m_srvHeap->GetGPUDescriptorHandleForHeapStart();
             commandList->SetGraphicsRootDescriptorTable(2, gpuHeapStart);
             commandList->SetGraphicsRootDescriptorTable(3, gpuHeapStart);
+
+            constexpr uint32_t defaultMaterialSrvSlot = 48u;
+            D3D12_GPU_DESCRIPTOR_HANDLE defaultMaterialTable = gpuHeapStart;
+            defaultMaterialTable.ptr += static_cast<UINT64>(defaultMaterialSrvSlot) * m_srvDescriptorSize;
+            commandList->SetGraphicsRootDescriptorTable(4, defaultMaterialTable);
         }
 
         const Maths::Vec3D cameraPosition = m_camera ? m_camera->GetPosition() : Maths::Vec3D::Zero();
@@ -965,10 +974,12 @@ namespace Sandbox3D::Renderer
                                 defaultAmbientOcclusion
                             );
                             dest[i].colorTint = item->colorTint * resolvedMaterial->GetAlbedo();
+                            dest[i].textureFlags = 0u;
                         }
                         else
                         {
                             dest[i].morphParams = item->morphParams;
+                            dest[i].textureFlags = 0u;
                         }
                     }
 
@@ -995,6 +1006,13 @@ namespace Sandbox3D::Renderer
         auto executeBatches = [&](std::span<const RenderBatch> batches)
         {
             ID3D12DescriptorHeap* activeHeap = m_srvHeap.Get();
+            uint64_t activeMaterialSrvPtr = 0;
+            if (m_srvHeap)
+            {
+                constexpr uint32_t defaultMaterialSrvSlot = 48u;
+                activeMaterialSrvPtr = m_srvHeap->GetGPUDescriptorHandleForHeapStart().ptr +
+                    static_cast<UINT64>(defaultMaterialSrvSlot) * m_srvDescriptorSize;
+            }
             for (const auto& batch : batches)
             {
                 if (batch.items.empty() || !batch.mesh)
@@ -1026,6 +1044,18 @@ namespace Sandbox3D::Renderer
                     const D3D12_GPU_DESCRIPTOR_HANDLE gpuHeapStart = activeHeap->GetGPUDescriptorHandleForHeapStart();
                     commandList->SetGraphicsRootDescriptorTable(2, gpuHeapStart);
                     commandList->SetGraphicsRootDescriptorTable(3, gpuHeapStart);
+                    if (activeHeap == m_srvHeap.Get())
+                    {
+                        constexpr uint32_t defaultMaterialSrvSlot = 48u;
+                        D3D12_GPU_DESCRIPTOR_HANDLE defaultMaterialTable = gpuHeapStart;
+                        defaultMaterialTable.ptr += static_cast<UINT64>(defaultMaterialSrvSlot) * m_srvDescriptorSize;
+                        commandList->SetGraphicsRootDescriptorTable(4, defaultMaterialTable);
+                        activeMaterialSrvPtr = defaultMaterialTable.ptr;
+                    }
+                    else
+                    {
+                        activeMaterialSrvPtr = 0;
+                    }
                 }
 
                 // Input Assembler binding: bind buffers only when mesh geometry changes
@@ -1037,6 +1067,19 @@ namespace Sandbox3D::Renderer
 
                 const size_t instanceCount = batch.items.size();
                 const bool isTerrain = batch.material && batch.material->IsTerrain();
+                uint32_t batchTextureFlags = 0u;
+                if (!isTerrain && activeHeap == m_srvHeap.Get())
+                {
+                    ComPtr<ID3D12Device> batchDevice;
+                    (void)commandList->GetDevice(IID_PPV_ARGS(&batchDevice));
+                    const D3D12_GPU_DESCRIPTOR_HANDLE materialSrvTable =
+                        ResolveMaterialTextureTable(batchDevice.Get(), batch.material, batchTextureFlags);
+                    if (materialSrvTable.ptr != 0 && materialSrvTable.ptr != activeMaterialSrvPtr)
+                    {
+                        commandList->SetGraphicsRootDescriptorTable(4, materialSrvTable);
+                        activeMaterialSrvPtr = materialSrvTable.ptr;
+                    }
+                }
                 const bool canUseDirectPath = (instanceCount == 1 && isTerrain && batch.items[0]->colorTint == Maths::Vec4::One());
 
                 if (canUseDirectPath)
@@ -1089,10 +1132,12 @@ namespace Sandbox3D::Renderer
                                 defaultAmbientOcclusion
                             );
                             dest[i].colorTint = item->colorTint * resolvedMaterial->GetAlbedo();
+                            dest[i].textureFlags = batchTextureFlags;
                         }
                         else
                         {
                             dest[i].morphParams = item->morphParams;
+                            dest[i].textureFlags = 0u;
                         }
                     }
 
@@ -1763,8 +1808,8 @@ namespace Sandbox3D::Renderer
             return;
         }
 
-        // Allocate shader-visible SRV descriptor heap with headroom for offset-indexed bloom mip bindings
-        constexpr UINT totalSrvDescriptors = 64;
+        // Allocate shader-visible SRV descriptor heap with headroom for global/post-process targets and per-material PBR texture triplets
+        constexpr UINT totalSrvDescriptors = 512;
         D3D12_DESCRIPTOR_HEAP_DESC heapDesc{};
         heapDesc.NumDescriptors = totalSrvDescriptors;
         heapDesc.Type           = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
@@ -1871,12 +1916,170 @@ namespace Sandbox3D::Renderer
             device->CreateShaderResourceView(nullptr, &nullSrvDesc, celestialHandle);
         }
 
+        // Initialise 1x1 fallback PBR textures (white albedo/roughness, flat tangent-space normal) at slots 48..50 (t49..t51)
+        constexpr uint32_t defaultMaterialSrvSlot = 48u;
+        m_materialTextureBindings.clear();
+        m_nextMaterialSrvSlot = 51u;
+
+        if (commandQueue)
+        {
+            ComPtr<ID3D12CommandAllocator> uploadAlloc;
+            HR_CHECK(device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&uploadAlloc)));
+
+            ComPtr<ID3D12GraphicsCommandList> uploadCmdList;
+            HR_CHECK(device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, uploadAlloc.Get(), nullptr, IID_PPV_ARGS(&uploadCmdList)));
+
+            constexpr uint32_t whitePixel      = 0xFFFFFFFFu;
+            constexpr uint32_t flatNormalPixel = 0xFFFF8080u; // R=128, G=128, B=255, A=255
+            ComPtr<ID3D12Resource> whiteStaging;
+            ComPtr<ID3D12Resource> normalStaging;
+            m_defaultWhiteTexture      = Texture::Create2D(device, uploadCmdList.Get(), &whitePixel, 1u, 1u, DXGI_FORMAT_R8G8B8A8_UNORM, whiteStaging, "DefaultWhite1x1");
+            m_defaultFlatNormalTexture = Texture::Create2D(device, uploadCmdList.Get(), &flatNormalPixel, 1u, 1u, DXGI_FORMAT_R8G8B8A8_UNORM, normalStaging, "DefaultFlatNormal1x1");
+
+            HR_CHECK(uploadCmdList->Close());
+            ID3D12CommandList* const ppCmdLists[] = { uploadCmdList.Get() };
+            commandQueue->ExecuteCommandLists(1, ppCmdLists);
+
+            ComPtr<ID3D12Fence> fence;
+            HR_CHECK(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence)));
+            HR_CHECK(commandQueue->Signal(fence.Get(), 1));
+
+            HANDLE eventHandle = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+            if (eventHandle)
+            {
+                if (fence->GetCompletedValue() < 1)
+                {
+                    HR_CHECK(fence->SetEventOnCompletion(1, eventHandle));
+                    WaitForSingleObject(eventHandle, INFINITE);
+                }
+                CloseHandle(eventHandle);
+            }
+        }
+
+        const D3D12_CPU_DESCRIPTOR_HANDLE srvCpuStart = m_srvHeap->GetCPUDescriptorHandleForHeapStart();
+        for (uint32_t offset = 0; offset < 3u; ++offset)
+        {
+            D3D12_CPU_DESCRIPTOR_HANDLE slotHandle = srvCpuStart;
+            slotHandle.ptr += static_cast<SIZE_T>(defaultMaterialSrvSlot + offset) * m_srvDescriptorSize;
+            const Texture* fallbackTex = (offset == 1u) ? m_defaultFlatNormalTexture.get() : m_defaultWhiteTexture.get();
+            if (fallbackTex)
+            {
+                fallbackTex->CreateShaderResourceView(device, slotHandle);
+            }
+            else
+            {
+                D3D12_SHADER_RESOURCE_VIEW_DESC null2dDesc{};
+                null2dDesc.Format                        = DXGI_FORMAT_R8G8B8A8_UNORM;
+                null2dDesc.ViewDimension                 = D3D12_SRV_DIMENSION_TEXTURE2D;
+                null2dDesc.Shader4ComponentMapping       = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+                null2dDesc.Texture2D.MostDetailedMip     = 0;
+                null2dDesc.Texture2D.MipLevels           = 1;
+                null2dDesc.Texture2D.ResourceMinLODClamp = 0.0f;
+                device->CreateShaderResourceView(nullptr, &null2dDesc, slotHandle);
+            }
+        }
+
         // Bind resolved HDR scene texture to descriptor slot 32 (register t33) and allocate bloom, auto-exposure, and gizmo depth targets
         UpdatePostProcessSrv(device);
         CreateBloomResources(device);
         CreateAutoExposureResources(device);
         CreateSelectionOutlineResources(device);
         CreateGizmoDepthBuffer(device);
+    }
+
+    D3D12_GPU_DESCRIPTOR_HANDLE Renderer::ResolveMaterialTextureTable(
+        ID3D12Device* device,
+        const Material* material,
+        uint32_t& outTextureFlags)
+    {
+        outTextureFlags = 0u;
+        if (!device || !m_srvHeap)
+        {
+            return D3D12_GPU_DESCRIPTOR_HANDLE{ 0 };
+        }
+
+        constexpr uint32_t defaultMaterialSrvSlot = 48u;
+        constexpr uint32_t maxSrvDescriptors      = 512u;
+        const D3D12_GPU_DESCRIPTOR_HANDLE gpuStart = m_srvHeap->GetGPUDescriptorHandleForHeapStart();
+
+        auto slotGpuHandle = [&](uint32_t slot) noexcept -> D3D12_GPU_DESCRIPTOR_HANDLE
+        {
+            D3D12_GPU_DESCRIPTOR_HANDLE h = gpuStart;
+            h.ptr += static_cast<UINT64>(slot) * m_srvDescriptorSize;
+            return h;
+        };
+
+        if (!material)
+        {
+            return slotGpuHandle(defaultMaterialSrvSlot);
+        }
+
+        const Texture* albedoTex    = Engine::Assets::TryGet(material->GetAlbedoTexture());
+        const Texture* normalTex    = Engine::Assets::TryGet(material->GetNormalTexture());
+        const Texture* roughnessTex = Engine::Assets::TryGet(material->GetRoughnessTexture());
+
+        if (albedoTex)
+        {
+            outTextureFlags |= (1u << 0u);
+        }
+        if (normalTex)
+        {
+            outTextureFlags |= (1u << 1u);
+        }
+        if (roughnessTex)
+        {
+            outTextureFlags |= (1u << 2u);
+        }
+
+        if (outTextureFlags == 0u)
+        {
+            return slotGpuHandle(defaultMaterialSrvSlot);
+        }
+
+        auto [it, inserted] = m_materialTextureBindings.try_emplace(material->GetId());
+        MaterialTextureBinding& binding = it->second;
+        if (inserted)
+        {
+            if (m_nextMaterialSrvSlot + 3u > maxSrvDescriptors)
+            {
+                m_materialTextureBindings.erase(it);
+                outTextureFlags = 0u;
+                return slotGpuHandle(defaultMaterialSrvSlot);
+            }
+            binding.srvBaseSlot = m_nextMaterialSrvSlot;
+            m_nextMaterialSrvSlot += 3u;
+        }
+
+        const bool needsUpdate = inserted ||
+            binding.albedoTexture    != albedoTex ||
+            binding.normalTexture    != normalTex ||
+            binding.roughnessTexture != roughnessTex;
+
+        if (needsUpdate)
+        {
+            const D3D12_CPU_DESCRIPTOR_HANDLE cpuStart = m_srvHeap->GetCPUDescriptorHandleForHeapStart();
+            const Texture* resolvedTextures[3] = {
+                albedoTex    ? albedoTex    : m_defaultWhiteTexture.get(),
+                normalTex    ? normalTex    : m_defaultFlatNormalTexture.get(),
+                roughnessTex ? roughnessTex : m_defaultWhiteTexture.get()
+            };
+
+            for (uint32_t i = 0; i < 3u; ++i)
+            {
+                if (resolvedTextures[i])
+                {
+                    D3D12_CPU_DESCRIPTOR_HANDLE dstHandle = cpuStart;
+                    dstHandle.ptr += static_cast<SIZE_T>(binding.srvBaseSlot + i) * m_srvDescriptorSize;
+                    resolvedTextures[i]->CreateShaderResourceView(device, dstHandle);
+                }
+            }
+
+            binding.albedoTexture    = albedoTex;
+            binding.normalTexture    = normalTex;
+            binding.roughnessTexture = roughnessTex;
+        }
+
+        return slotGpuHandle(binding.srvBaseSlot);
     }
 
     void Renderer::CreateGizmoDepthBuffer(ID3D12Device* device)

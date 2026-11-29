@@ -16,7 +16,8 @@ struct InstanceData
     row_major float4x4 mvp;
     row_major float4x4 world;
     float4             colorTint;
-    float4             materialParams; // Standard: roughness (x), metallic (y), specular (z), ao (w). Terrain: morphParams
+    float4             materialParams; // StandardPBR: roughness (x), metallic (y), specular (z), ao (w). Terrain: morphParams
+    uint4              textureFlags;   // x: bit 0 = albedo map, bit 1 = normal map, bit 2 = roughness map
 };
 
 #define morphParams materialParams

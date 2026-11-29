@@ -18,12 +18,13 @@ namespace Sandbox3D::Renderer
     using Maths::BoundingBox;
     using Maths::BoundingSphere;
 
-    // Single vertex containing 3D position, surface normal, and RGBA colour
+    // Single vertex containing 3D position, surface normal, RGBA colour, and UV texture coordinates
     struct Vertex
     {
         Vec3 position;
         Vec3 normal{ 0.0f, 0.0f, 0.0f };
         Vec4 color;
+        Maths::Vec2 texCoord{ 0.0f, 0.0f };
     };
 
     // Encapsulates a Direct3D 12 vertex buffer residing in upload memory with bounding volumes

@@ -34,10 +34,10 @@ namespace Sandbox3D::Renderer
     // Identifies built-in or custom shader pipelines inside binary S3MT material records
     enum class MaterialShaderKind : uint32_t
     {
-        Standard = 0u,
-        Unlit    = 1u,
-        Terrain  = 2u,
-        Custom   = 3u
+        StandardPBR = 0u,
+        Unlit       = 1u,
+        Terrain     = 2u,
+        Custom      = 3u
     };
 
 #pragma pack(push, 1)
@@ -53,7 +53,7 @@ namespace Sandbox3D::Renderer
         uint32_t flags{ 0u };
         float    emissive[3]{ 0.0f, 0.0f, 0.0f };
         uint32_t lightChannels{ LightChannel::Default };
-        uint32_t shaderKind{ static_cast<uint32_t>(MaterialShaderKind::Standard) };
+        uint32_t shaderKind{ static_cast<uint32_t>(MaterialShaderKind::StandardPBR) };
         uint32_t reserved0{ 0u };
         uint64_t shaderAssetId{ 0ull };
         uint64_t albedoTextureId{ 0ull };
@@ -210,8 +210,8 @@ namespace Sandbox3D::Renderer
         bool                         m_isWireframe{ false };
         bool                         m_isTransparent{ false };
         bool                         m_isUnlit{ false };
-        std::string                  m_shaderName{ "Standard" };
-        Engine::AssetId              m_shaderAssetId{ Engine::AssetId::FromPath("shaders/Standard.hlsl") };
+        std::string                  m_shaderName{ "StandardPBR" };
+        Engine::AssetId              m_shaderAssetId{ Engine::AssetId::FromPath("shaders/StandardPBR.hlsl") };
         uint32_t                     m_lightChannels{ LightChannel::Default };
 
     private:

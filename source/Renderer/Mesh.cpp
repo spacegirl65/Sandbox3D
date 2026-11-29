@@ -59,7 +59,28 @@ namespace Sandbox3D::Renderer
             return false;
         }
 
-        const size_t vertexByteSize = static_cast<size_t>(header.vertexCount) * sizeof(Vertex);
+        struct LegacyVertexV1
+        {
+            Maths::Vec3 position;
+            Maths::Vec3 normal;
+            Maths::Vec4 color;
+        };
+
+        size_t fileVertexStride = 0;
+        if (header.version == 1u)
+        {
+            fileVertexStride = sizeof(LegacyVertexV1);
+        }
+        else if (header.version == 2u)
+        {
+            fileVertexStride = sizeof(Vertex);
+        }
+        else
+        {
+            return false;
+        }
+
+        const size_t vertexByteSize = static_cast<size_t>(header.vertexCount) * fileVertexStride;
         const size_t indexByteSize  = static_cast<size_t>(header.indexCount) * sizeof(uint32_t);
         const size_t requiredBytes  = sizeof(MeshFileHeader) + vertexByteSize + indexByteSize;
         if (data.size() < requiredBytes)
@@ -83,8 +104,26 @@ namespace Sandbox3D::Renderer
             SetName(meshPath);
         }
 
-        const auto* vertexPtr = reinterpret_cast<const Vertex*>(data.data() + sizeof(MeshFileHeader));
-        const std::span<const Vertex> vertices(vertexPtr, header.vertexCount);
+        std::vector<Vertex> convertedVertices;
+        std::span<const Vertex> vertices;
+        if (header.version == 1u)
+        {
+            const auto* legacyPtr = reinterpret_cast<const LegacyVertexV1*>(data.data() + sizeof(MeshFileHeader));
+            convertedVertices.resize(header.vertexCount);
+            for (uint32_t i = 0; i < header.vertexCount; ++i)
+            {
+                convertedVertices[i].position = legacyPtr[i].position;
+                convertedVertices[i].normal   = legacyPtr[i].normal;
+                convertedVertices[i].color    = legacyPtr[i].color;
+                convertedVertices[i].texCoord = Maths::Vec2(0.0f, 0.0f);
+            }
+            vertices = convertedVertices;
+        }
+        else
+        {
+            const auto* vertexPtr = reinterpret_cast<const Vertex*>(data.data() + sizeof(MeshFileHeader));
+            vertices = std::span<const Vertex>(vertexPtr, header.vertexCount);
+        }
 
         if (header.indexCount > 0)
         {
@@ -177,6 +216,7 @@ namespace Sandbox3D::Renderer
         }
 
         MeshFileHeader header{};
+        header.version     = 2u;
         header.magic[0] = 'S';
         header.magic[1] = '3';
         header.magic[2] = 'D';
@@ -287,10 +327,10 @@ namespace Sandbox3D::Renderer
         const Vec3 quadNormal(0.0f, 0.0f, -1.0f);
 
         const Vertex vertices[4] = {
-            { Vec3(-halfW, -halfH, 0.0f), quadNormal, color }, // Bottom-Left
-            { Vec3(-halfW,  halfH, 0.0f), quadNormal, color }, // Top-Left
-            { Vec3( halfW,  halfH, 0.0f), quadNormal, color }, // Top-Right
-            { Vec3( halfW, -halfH, 0.0f), quadNormal, color }  // Bottom-Right
+            { Vec3(-halfW, -halfH, 0.0f), quadNormal, color, Maths::Vec2(0.0f, 1.0f) }, // Bottom-Left
+            { Vec3(-halfW,  halfH, 0.0f), quadNormal, color, Maths::Vec2(0.0f, 0.0f) }, // Top-Left
+            { Vec3( halfW,  halfH, 0.0f), quadNormal, color, Maths::Vec2(1.0f, 0.0f) }, // Top-Right
+            { Vec3( halfW, -halfH, 0.0f), quadNormal, color, Maths::Vec2(1.0f, 1.0f) }  // Bottom-Right
         };
 
         const uint16_t indices[6] = {
@@ -368,17 +408,17 @@ namespace Sandbox3D::Renderer
 
         const Vertex vertices[24] = {
             // Front face (+Z in LH: facing forward)
-            { Vec3(-h, -h,  h), normalFront, color }, { Vec3(-h,  h,  h), normalFront, color }, { Vec3( h,  h,  h), normalFront, color }, { Vec3( h, -h,  h), normalFront, color },
+            { Vec3(-h, -h,  h), normalFront, color, Maths::Vec2(0.0f, 1.0f) }, { Vec3(-h,  h,  h), normalFront, color, Maths::Vec2(0.0f, 0.0f) }, { Vec3( h,  h,  h), normalFront, color, Maths::Vec2(1.0f, 0.0f) }, { Vec3( h, -h,  h), normalFront, color, Maths::Vec2(1.0f, 1.0f) },
             // Back face (-Z)
-            { Vec3( h, -h, -h), normalBack,  color }, { Vec3( h,  h, -h), normalBack,  color }, { Vec3(-h,  h, -h), normalBack,  color }, { Vec3(-h, -h, -h), normalBack,  color },
+            { Vec3( h, -h, -h), normalBack,  color, Maths::Vec2(0.0f, 1.0f) }, { Vec3( h,  h, -h), normalBack,  color, Maths::Vec2(0.0f, 0.0f) }, { Vec3(-h,  h, -h), normalBack,  color, Maths::Vec2(1.0f, 0.0f) }, { Vec3(-h, -h, -h), normalBack,  color, Maths::Vec2(1.0f, 1.0f) },
             // Top face (+Y)
-            { Vec3(-h,  h,  h), normalTop,   color }, { Vec3(-h,  h, -h), normalTop,   color }, { Vec3( h,  h, -h), normalTop,   color }, { Vec3( h,  h,  h), normalTop,   color },
+            { Vec3(-h,  h,  h), normalTop,   color, Maths::Vec2(0.0f, 1.0f) }, { Vec3(-h,  h, -h), normalTop,   color, Maths::Vec2(0.0f, 0.0f) }, { Vec3( h,  h, -h), normalTop,   color, Maths::Vec2(1.0f, 0.0f) }, { Vec3( h,  h,  h), normalTop,   color, Maths::Vec2(1.0f, 1.0f) },
             // Bottom face (-Y)
-            { Vec3(-h, -h, -h), normalBottom,color }, { Vec3(-h, -h,  h), normalBottom,color }, { Vec3( h, -h,  h), normalBottom,color }, { Vec3( h, -h, -h), normalBottom,color },
+            { Vec3(-h, -h, -h), normalBottom,color, Maths::Vec2(0.0f, 1.0f) }, { Vec3(-h, -h,  h), normalBottom,color, Maths::Vec2(0.0f, 0.0f) }, { Vec3( h, -h,  h), normalBottom,color, Maths::Vec2(1.0f, 0.0f) }, { Vec3( h, -h, -h), normalBottom,color, Maths::Vec2(1.0f, 1.0f) },
             // Right face (+X)
-            { Vec3( h, -h,  h), normalRight, color }, { Vec3( h,  h,  h), normalRight, color }, { Vec3( h,  h, -h), normalRight, color }, { Vec3( h, -h, -h), normalRight, color },
+            { Vec3( h, -h,  h), normalRight, color, Maths::Vec2(0.0f, 1.0f) }, { Vec3( h,  h,  h), normalRight, color, Maths::Vec2(0.0f, 0.0f) }, { Vec3( h,  h, -h), normalRight, color, Maths::Vec2(1.0f, 0.0f) }, { Vec3( h, -h, -h), normalRight, color, Maths::Vec2(1.0f, 1.0f) },
             // Left face (-X)
-            { Vec3(-h, -h, -h), normalLeft,  color }, { Vec3(-h,  h, -h), normalLeft,  color }, { Vec3(-h,  h,  h), normalLeft,  color }, { Vec3(-h, -h,  h), normalLeft,  color }
+            { Vec3(-h, -h, -h), normalLeft,  color, Maths::Vec2(0.0f, 1.0f) }, { Vec3(-h,  h, -h), normalLeft,  color, Maths::Vec2(0.0f, 0.0f) }, { Vec3(-h,  h,  h), normalLeft,  color, Maths::Vec2(1.0f, 0.0f) }, { Vec3(-h, -h,  h), normalLeft,  color, Maths::Vec2(1.0f, 1.0f) }
         };
 
         // Outward-facing clockwise winding order in DirectX Left-Handed screen space
@@ -517,8 +557,10 @@ namespace Sandbox3D::Renderer
 
                 const Vec3 normal(sinPhi * cosTheta, cosPhi, sinPhi * sinTheta);
                 const Vec3 position = normal * radius;
+                const float u = static_cast<float>(j) / static_cast<float>(sliceCount);
+                const float v = static_cast<float>(i) / static_cast<float>(stackCount);
 
-                vertices.push_back({ position, normal.Normalised(), color });
+                vertices.push_back({ position, normal.Normalised(), color, Maths::Vec2(u, v) });
             }
         }
 

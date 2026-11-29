@@ -16,7 +16,7 @@ int main()
     std::cout << "=== Running Material Text & Binary S3MT Serialisation Verification ===\n\n";
 
     Material titanium("Titanium Hull");
-    titanium.SetShaderName("Standard");
+    titanium.SetShaderName("StandardPBR");
     titanium.SetAlbedo(0.72f, 0.73f, 0.76f, 1.0f);
     titanium.SetRoughness(0.28f);
     titanium.SetMetallic(1.0f);
@@ -35,7 +35,7 @@ int main()
     auto fromTextFile = Material::LoadFromFile(tempMatPath);
     assert(fromTextFile != nullptr);
     assert(fromTextFile->GetName() == "Titanium Hull");
-    assert(fromTextFile->GetShaderName() == "Standard");
+    assert(fromTextFile->GetShaderName() == "StandardPBR");
     assert(Maths::ApproximatelyEqual(fromTextFile->GetAlbedo().x, 0.72f));
     assert(Maths::ApproximatelyEqual(fromTextFile->GetRoughness(), 0.28f));
     assert(Maths::ApproximatelyEqual(fromTextFile->GetMetallic(), 1.0f));
@@ -60,8 +60,8 @@ int main()
     auto fromBinary = Material::LoadFromMemory(binaryBytes, "shared/materials/titanium.mat");
     assert(fromBinary != nullptr);
     assert(fromBinary->GetName() == "shared/materials/titanium.mat");
-    assert(fromBinary->GetShaderName() == "Standard");
-    assert(fromBinary->GetShaderAssetId() == AssetId::FromPath("shaders/Standard.hlsl"));
+    assert(fromBinary->GetShaderName() == "StandardPBR");
+    assert(fromBinary->GetShaderAssetId() == AssetId::FromPath("shaders/StandardPBR.hlsl"));
     assert(Maths::ApproximatelyEqual(fromBinary->GetRoughness(), 0.28f));
     assert(Maths::ApproximatelyEqual(fromBinary->GetMetallic(), 1.0f));
     assert(fromBinary->IsTransparent());

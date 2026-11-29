@@ -72,7 +72,8 @@ namespace Sandbox3D::Renderer
         constexpr D3D12_INPUT_ELEMENT_DESC inputElements[] = {
             { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT,    0, 0,                            D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
             { "NORMAL",   0, DXGI_FORMAT_R32G32B32_FLOAT,    0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
-            { "COLOR",    0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 }
+            { "COLOR",    0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT,       0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 }
         };
 
         // Configure rasteriser state: backface culling enabled for depth-only rendering
@@ -141,7 +142,8 @@ namespace Sandbox3D::Renderer
         constexpr D3D12_INPUT_ELEMENT_DESC inputElements[] = {
             { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT,    0, 0,                            D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
             { "NORMAL",   0, DXGI_FORMAT_R32G32B32_FLOAT,    0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
-            { "COLOR",    0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 }
+            { "COLOR",    0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT,       0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 }
         };
 
         // Rasteriser configuration: hardware slope-scaled depth bias for self-shadow acne prevention
@@ -208,8 +210,18 @@ namespace Sandbox3D::Renderer
         vertexTerrainRange.RegisterSpace                     = 0;
         vertexTerrainRange.OffsetInDescriptorsFromTableStart = terrainGpuMapHeapOffset;
 
-        // Root parameters: constant buffer view, structured instance buffer SRV, pixel SRV table, and vertex terrain SRV table
-        D3D12_ROOT_PARAMETER rootParameters[4] = {};
+        // Descriptor table range exposing per-material PBR textures (albedo t49, normal t50, roughness t51)
+        constexpr UINT materialTextureBaseRegister = 49;
+        constexpr UINT materialTextureDescriptorCount = 3;
+        D3D12_DESCRIPTOR_RANGE materialTextureRange{};
+        materialTextureRange.RangeType                         = D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+        materialTextureRange.NumDescriptors                    = materialTextureDescriptorCount;
+        materialTextureRange.BaseShaderRegister                = materialTextureBaseRegister;
+        materialTextureRange.RegisterSpace                     = 0;
+        materialTextureRange.OffsetInDescriptorsFromTableStart = D3D12_DESCRIPTOR_RANGE_OFFSET_APPEND;
+
+        // Root parameters: constant buffer view, structured instance buffer SRV, pixel SRV table, vertex terrain SRV table, and per-material PBR SRV table
+        D3D12_ROOT_PARAMETER rootParameters[5] = {};
         rootParameters[0].ParameterType             = D3D12_ROOT_PARAMETER_TYPE_CBV;
         rootParameters[0].Descriptor.ShaderRegister = 0;
         rootParameters[0].Descriptor.RegisterSpace  = 0;
@@ -229,6 +241,11 @@ namespace Sandbox3D::Renderer
         rootParameters[3].DescriptorTable.NumDescriptorRanges = 1;
         rootParameters[3].DescriptorTable.pDescriptorRanges   = &vertexTerrainRange;
         rootParameters[3].ShaderVisibility                    = D3D12_SHADER_VISIBILITY_VERTEX;
+
+        rootParameters[4].ParameterType                       = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+        rootParameters[4].DescriptorTable.NumDescriptorRanges = 1;
+        rootParameters[4].DescriptorTable.pDescriptorRanges   = &materialTextureRange;
+        rootParameters[4].ShaderVisibility                    = D3D12_SHADER_VISIBILITY_PIXEL;
 
         // Static samplers: anisotropic 16x wrap sampler in s0, bilinear clamp sampler in s1, and comparison linear clamp sampler in s2
         D3D12_STATIC_SAMPLER_DESC staticSamplers[3] = {};
@@ -323,7 +340,8 @@ namespace Sandbox3D::Renderer
         constexpr D3D12_INPUT_ELEMENT_DESC inputElements[] = {
             { "POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT,    0, 0,                            D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
             { "NORMAL",   0, DXGI_FORMAT_R32G32B32_FLOAT,    0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
-            { "COLOR",    0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 }
+            { "COLOR",    0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 },
+            { "TEXCOORD", 0, DXGI_FORMAT_R32G32_FLOAT,       0, D3D12_APPEND_ALIGNED_ELEMENT, D3D12_INPUT_CLASSIFICATION_PER_VERTEX_DATA, 0 }
         };
 
         // Configure rasteriser state

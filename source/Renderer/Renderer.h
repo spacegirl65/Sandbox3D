@@ -344,9 +344,28 @@ namespace Sandbox3D::Renderer
         Maths::Vec4                                 m_mieParams{};
         Maths::Vec4                                 m_ozoneParams{};
         Maths::Vec4                                 m_atmosphereParams{};
+        // Helper for building material texture descriptor tables
+        struct MaterialTextureBinding
+        {
+            uint32_t       srvBaseSlot{ 0 };
+            const Texture* albedoTexture{ nullptr };
+            const Texture* normalTexture{ nullptr };
+            const Texture* roughnessTexture{ nullptr };
+        };
+
+        [[nodiscard]] D3D12_GPU_DESCRIPTOR_HANDLE ResolveMaterialTextureTable(
+            ID3D12Device* device,
+            const Material* material,
+            uint32_t& outTextureFlags
+        );
+
         CascadedShadowMap                           m_cascadedShadowMap;
         Engine::AssetHandle<Texture>                m_skyboxTextureHandle;
         std::shared_ptr<Texture>                    m_skyboxTexture;
+        std::shared_ptr<Texture>                    m_defaultWhiteTexture;
+        std::shared_ptr<Texture>                    m_defaultFlatNormalTexture;
+        std::unordered_map<uint32_t, MaterialTextureBinding> m_materialTextureBindings;
+        uint32_t                                    m_nextMaterialSrvSlot{ 51 };
         ComPtr<IDXGIAdapter3>                       m_dxgiAdapter;
         HWND                                        m_hwnd{ nullptr };
         uint64_t                                    m_cachedVramLocalUsedBytes{ 0 };

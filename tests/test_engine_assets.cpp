@@ -51,7 +51,7 @@ int main()
     assert(!Assets::GetDirectoryEntries().empty());
     assert(Assets::FindDirectoryEntry("entities/character.mesh") != nullptr);
     assert(Assets::FindDirectoryEntry("environment/terrain/garsdale.trn") != nullptr);
-    assert(Assets::FindDirectoryEntry("shaders/Standard.hlsl") != nullptr);
+    assert(Assets::FindDirectoryEntry("shaders/StandardPBR.hlsl") != nullptr);
     assert(Assets::FindDirectoryEntry("shared/fonts/spacemono/SpaceMono-Regular.ttf") != nullptr);
     assert(Assets::FindDirectoryEntry("shared/fonts/spacemono/OFL.txt") == nullptr);
 
@@ -61,10 +61,10 @@ int main()
     assert(Assets::TryGet(charMeshHandle) != nullptr);
     assert(Assets::TryGet(charMeshHandle)->GetVertexCount() == 700 || device == nullptr);
 
-    const auto stdVsHandle = Assets::LoadShader("Standard.hlsl", "VSMain", Renderer::ShaderStage::Vertex);
+    const auto stdVsHandle = Assets::LoadShader("StandardPBR.hlsl", "VSMain", Renderer::ShaderStage::Vertex);
     assert(stdVsHandle.IsValid());
     assert(Assets::TryGet(stdVsHandle) != nullptr && Assets::TryGet(stdVsHandle)->GetBufferSize() > 0);
-    assert(Assets::LoadShader("source/Shaders/Standard.hlsl", "VSMain", Renderer::ShaderStage::Vertex) == stdVsHandle);
+    assert(Assets::LoadShader("source/Shaders/StandardPBR.hlsl", "VSMain", Renderer::ShaderStage::Vertex) == stdVsHandle);
 
     auto fontBlob = Assets::OpenBinary("shared/fonts/spacemono/SpaceMono-Regular.ttf");
     assert(fontBlob.has_value() && !fontBlob->IsEmpty());
@@ -111,7 +111,7 @@ int main()
             compiledVs->GetBufferSize()
         );
         ArchiveWriter shaderWriter;
-        const std::string shaderKey = FormatShaderAssetKey("Standard.hlsl", "VSMain", Renderer::ShaderStage::Vertex);
+        const std::string shaderKey = FormatShaderAssetKey("StandardPBR.hlsl", "VSMain", Renderer::ShaderStage::Vertex);
         shaderWriter.AddEntry(AssetId::FromPath(shaderKey), vsBytes);
         assert(!shaderWriter.WriteCategoryArchives(exportedDir, ArchiveCategory::Shaders).empty());
     }
@@ -127,7 +127,7 @@ int main()
     assert(Maths::ApproximatelyEqual(Assets::TryGet(expMat)->GetRoughness(), 0.22f));
     assert(Maths::ApproximatelyEqual(Assets::TryGet(expMat)->GetMetallic(), 1.0f));
 
-    const auto expVs = Assets::LoadShader("Standard.hlsl", "VSMain", Renderer::ShaderStage::Vertex);
+    const auto expVs = Assets::LoadShader("StandardPBR.hlsl", "VSMain", Renderer::ShaderStage::Vertex);
     assert(expVs.IsValid() && Assets::TryGet(expVs) != nullptr && Assets::TryGet(expVs)->GetBufferSize() > 0);
 
     Assets::Shutdown();

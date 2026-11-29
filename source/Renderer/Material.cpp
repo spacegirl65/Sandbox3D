@@ -521,9 +521,10 @@ namespace Sandbox3D::Renderer
         }
         record.flags = packedFlags;
 
-        if (Engine::Detail::EqualsIgnoreCase(m_shaderName, "Standard"))
+        if (Engine::Detail::EqualsIgnoreCase(m_shaderName, "StandardPBR") ||
+            Engine::Detail::EqualsIgnoreCase(m_shaderName, "Standard"))
         {
-            record.shaderKind = static_cast<uint32_t>(MaterialShaderKind::Standard);
+            record.shaderKind = static_cast<uint32_t>(MaterialShaderKind::StandardPBR);
         }
         else if (Engine::Detail::EqualsIgnoreCase(m_shaderName, "Unlit"))
         {
@@ -589,8 +590,8 @@ namespace Sandbox3D::Renderer
 
         switch (static_cast<MaterialShaderKind>(record.shaderKind))
         {
-        case MaterialShaderKind::Standard:
-            m_shaderName = "Standard";
+        case MaterialShaderKind::StandardPBR:
+            m_shaderName = "StandardPBR";
             break;
         case MaterialShaderKind::Unlit:
             m_shaderName = "Unlit";
@@ -682,7 +683,7 @@ namespace Sandbox3D::Renderer
     std::shared_ptr<Material> Material::CreateDefault()
     {
         auto mat = std::make_shared<Material>("DefaultMaterial");
-        mat->SetShaderName("Standard");
+        mat->SetShaderName("StandardPBR");
         mat->SetLightChannels(LightChannel::Default | LightChannel::Character);
         return mat;
     }
