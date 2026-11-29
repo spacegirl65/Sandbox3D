@@ -236,7 +236,8 @@ namespace Sandbox3D::Editor
     void ViewportPanel::UpdateCamera(float deltaTime, bool windowFocused, ImGuiContext* imguiContext)
     {
         constexpr double turnSpeed        = 1.0;
-        constexpr double baseMoveSpeed    = 120.0;
+        constexpr double baseMoveSpeed    = 20.0;
+        constexpr double fastMoveSpeed    = 120.0;
         constexpr double zoomSpeed        = 120.0;
         constexpr double mouseSensitivity = 0.003;
         constexpr double pitchLimit       = 1.50;
@@ -283,7 +284,7 @@ namespace Sandbox3D::Editor
                 forward    = cameraQuat.Rotate(Maths::Vec3D::Forward());
                 right      = cameraQuat.Rotate(Maths::Vec3D::Right());
 
-                // WASD, Space/LeftShift free translation
+                // WASD, Space/LeftCtrl(or C) free translation; hold Shift for fast movement
                 Maths::Vec3D moveDelta(0.0, 0.0, 0.0);
                 if (ImGui::IsKeyDown(ImGuiKey_W))
                 {
@@ -305,14 +306,15 @@ namespace Sandbox3D::Editor
                 {
                     moveDelta += Maths::Vec3D::Up();
                 }
-                if (ImGui::IsKeyDown(ImGuiKey_LeftShift))
+                if (ImGui::IsKeyDown(ImGuiKey_LeftCtrl) || ImGui::IsKeyDown(ImGuiKey_C))
                 {
                     moveDelta -= Maths::Vec3D::Up();
                 }
 
                 if (moveDelta.LengthSquared() > 0.0)
                 {
-                    m_cameraPosition += moveDelta.Normalised() * (baseMoveSpeed * dt);
+                    const double moveSpeed = io.KeyShift ? fastMoveSpeed : baseMoveSpeed;
+                    m_cameraPosition += moveDelta.Normalised() * (moveSpeed * dt);
                 }
 
                 // Bracket keys dolly forward and backward
