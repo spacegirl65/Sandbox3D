@@ -136,6 +136,33 @@ namespace Sandbox3D::Editor
             }
         }
 
+        [[nodiscard]] bool SendPathToRecycleBin(const std::filesystem::path& path) noexcept
+        {
+            std::error_code ec;
+            if (path.empty() || !std::filesystem::exists(path, ec))
+            {
+                return false;
+            }
+
+            const std::filesystem::path absPath = std::filesystem::absolute(path, ec);
+            if (ec)
+            {
+                return false;
+            }
+
+            // SHFileOperationW requires a double-null-terminated path list
+            std::wstring doubleNullPath = absPath.wstring();
+            doubleNullPath.push_back(L'\0');
+
+            SHFILEOPSTRUCTW fileOp{};
+            fileOp.wFunc  = FO_DELETE;
+            fileOp.pFrom  = doubleNullPath.c_str();
+            fileOp.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_NOERRORUI | FOF_SILENT;
+
+            const int result = SHFileOperationW(&fileOp);
+            return result == 0 && !fileOp.fAnyOperationsAborted;
+        }
+
         void InsertPathIntoTree(
             FolderTreeNode& root,
             std::string_view relativePath,
@@ -420,6 +447,35 @@ namespace Sandbox3D::Editor
         return duplicatedId;
     }
 
+    bool ResourceBrowserPanel::DeleteWorkspaceAsset(
+        EditorContext& context,
+        const Engine::AssetDirectoryEntry& entry)
+    {
+        if (entry.isProcedural || entry.diskPath.empty() ||
+            Engine::Assets::GetOperatingMode() != Engine::AssetOperatingMode::Editor ||
+            entry.category == Engine::ArchiveCategory::Shaders)
+        {
+            return false;
+        }
+
+        if (!SendPathToRecycleBin(entry.diskPath))
+        {
+            return false;
+        }
+
+        if (context.selectedAssetId == entry.id)
+        {
+            context.selectedAssetId = {};
+        }
+        if (m_renamingAssetId == entry.id)
+        {
+            m_renamingAssetId = {};
+        }
+
+        Engine::Assets::RefreshWorkspaceIndex();
+        return true;
+    }
+
     void ResourceBrowserPanel::DrawAssetRow(
         EditorContext& context,
         const Engine::AssetDirectoryEntry& entry,
@@ -573,6 +629,10 @@ namespace Sandbox3D::Editor
             if (CompactMenuItem("Reload", nullptr, !entry.isProcedural))
             {
                 pending.reloadAssetId = entry.id;
+            }
+            if (CompactMenuItem("Delete", nullptr, isLooseEditable))
+            {
+                pending.deleteAssetId = entry.id;
             }
             ImGui::Separator();
             if (CompactMenuItem("Show in Explorer", nullptr, !entry.diskPath.empty()))
@@ -903,6 +963,14 @@ namespace Sandbox3D::Editor
                     {
                         const Engine::AssetDirectoryEntry snapshot = *srcEntry;
                         (void)DuplicateWorkspaceAsset(context, snapshot);
+                    }
+                }
+                if (pending.deleteAssetId.IsValid())
+                {
+                    if (const auto* targetEntry = Engine::Assets::FindDirectoryEntry(pending.deleteAssetId))
+                    {
+                        const Engine::AssetDirectoryEntry snapshot = *targetEntry;
+                        (void)DeleteWorkspaceAsset(context, snapshot);
                     }
                 }
                 if (pending.reloadAssetId.IsValid())

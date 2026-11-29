@@ -26,6 +26,7 @@ namespace Sandbox3D::Editor
             bool            refreshIndex{ false };
             std::string     createMaterialDirectory{};
             Engine::AssetId duplicateAssetId{};
+            Engine::AssetId deleteAssetId{};
             Engine::AssetId reloadAssetId{};
         };
 
@@ -33,6 +34,7 @@ namespace Sandbox3D::Editor
         void CommitRename(EditorContext& context, const Engine::AssetDirectoryEntry& entry, PendingActions& pending);
         Engine::AssetId CreateNewMaterialInFolder(EditorContext& context, std::string_view logicalDirectory);
         Engine::AssetId DuplicateWorkspaceAsset(EditorContext& context, const Engine::AssetDirectoryEntry& entry);
+        bool DeleteWorkspaceAsset(EditorContext& context, const Engine::AssetDirectoryEntry& entry);
 
         void DrawAssetRow(
             EditorContext& context,
