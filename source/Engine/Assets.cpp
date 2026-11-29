@@ -262,9 +262,10 @@ namespace Sandbox3D::Engine
             if (const auto supIt = state.suppressedSaveTimestamps.find(diskKey);
                 supIt != state.suppressedSaveTimestamps.end())
             {
-                const uint64_t currentTicks = ReadLastWriteTicks(ev.diskPath);
+                const uint64_t suppressedTicks = supIt->second;
+                const uint64_t currentTicks    = ReadLastWriteTicks(ev.diskPath);
                 state.suppressedSaveTimestamps.erase(supIt);
-                if (currentTicks != 0ull && currentTicks == supIt->second)
+                if (currentTicks != 0ull && currentTicks == suppressedTicks)
                 {
                     continue;
                 }
