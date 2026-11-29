@@ -588,7 +588,7 @@ namespace Sandbox3D::Editor
                     m_isHovered = false;
                 }
             }
-            m_isFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows);
+            m_isFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_None);
             if (m_isFocused && available.x >= 1.0f && available.y >= 1.0f)
             {
                 // Match the object selection outline colour (0.925, 0.933, 0.949) in EditorSelectionOutline.hlsl
