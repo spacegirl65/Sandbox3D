@@ -83,6 +83,7 @@ tools/terrain/lidar_composite_dtm-*
 *.gpkg
 *.aux.xml
 *.bin
+*.ipynb
 .ipynb_checkpoints/
 
 # Local world-building notes
