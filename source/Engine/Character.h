@@ -16,7 +16,12 @@ namespace Sandbox3D::Engine
     {
     public:
         // Physical constants: standard acceleration due to Earth gravity in m/s^2
-        static constexpr double EarthGravity = 9.80655;
+        static constexpr double EarthGravity     = 9.80655;
+        static constexpr double MinPitch         = -Maths::DegToRad<double> * 89.9;
+        static constexpr double MaxPitch         =  Maths::DegToRad<double> * 60.0;
+        static constexpr double WalkSpeed        = 5.0;
+        static constexpr double SprintMultiplier = 2.0;
+        static constexpr double MouseSensitivity = 0.15;
 
     public:
         explicit Character(std::string_view name = "Character");
@@ -32,6 +37,10 @@ namespace Sandbox3D::Engine
         // Core polymorphic update loop
         void Update(float deltaTime) override;
         [[nodiscard]] std::string_view GetTypeName() const noexcept override { return "Character"; }
+
+        // Player input handling and state reset
+        void ProcessPlayerInput(float deltaTime, bool isInputActive);
+        void ResetInputState() noexcept;
 
         // Spatial transform overrides for eye camera synchronisation
         void SetPosition(const Maths::Vec3D& position) override;
@@ -81,6 +90,9 @@ namespace Sandbox3D::Engine
         double                  m_eyeDistance{ 0.25 };
         double                  m_yaw{ std::numbers::pi };
         double                  m_pitch{ 0.0 };
+        long                    m_lastMouseX{ 0 };
+        long                    m_lastMouseY{ 0 };
+        bool                    m_hasLastMousePos{ false };
     };
 }
 

@@ -117,10 +117,6 @@ namespace Sandbox3D
         [[nodiscard]] std::shared_ptr<Engine::Terrain::TerrainObject> GetTerrain() const noexcept { return m_scene.GetTerrain(); }
 
     private:
-        static constexpr double MinPitch = -Maths::DegToRad<double> * 89.9;
-        static constexpr double MaxPitch =  Maths::DegToRad<double> * 60.0;
-        static constexpr double PlayerWalkSpeed = 5.0;
-
         // Ephemeris and atmosphere mutators
         void SetSunAzimuth(float azimuthRadians) noexcept;
         void SetSunElevation(float elevationRadians) noexcept;
@@ -173,8 +169,6 @@ namespace Sandbox3D
         bool                               m_wasCameraToggleKeyDown{ false };
         bool                               m_wasOverlayToggleKeyDown{ false };
         bool                               m_wasDebugCellToggleKeyDown{ false };
-        POINT                              m_lastMousePos{ 0, 0 };
-        bool                               m_hasLastMousePos{ false };
         struct PlaySessionSnapshot
         {
             Engine::SceneSnapshot        scene;

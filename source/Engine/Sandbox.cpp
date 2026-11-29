@@ -571,7 +571,6 @@ namespace Sandbox3D
     void Sandbox::ToggleCameraMode() noexcept
     {
         m_useSpectatorCamera = !m_useSpectatorCamera;
-        m_hasLastMousePos = false;
         auto* activeCamera = GetActiveCamera();
         if (activeCamera)
         {
@@ -584,6 +583,7 @@ namespace Sandbox3D
         }
         if (auto character = m_scene.GetCharacter())
         {
+            character->ResetInputState();
             character->SetHorizontalSpeed(Maths::Vec3D{ 0.0, 0.0, 0.0 });
         }
     }
@@ -739,7 +739,6 @@ namespace Sandbox3D
     void Sandbox::Update(const Engine::UpdateContext& context, bool isWindowFocused)
     {
         const double dt = std::clamp(static_cast<double>(context.deltaTime), 0.0, 0.1);
-        constexpr double mouseSensitivity = 0.15;
 
         if (m_enableSolarCycle)
         {
@@ -755,61 +754,9 @@ namespace Sandbox3D
 
         if (isWindowFocused)
         {
-            if (!m_useSpectatorCamera && character)
+            if (character)
             {
-                POINT cursorPos;
-                if (GetCursorPos(&cursorPos))
-                {
-                    if (m_hasLastMousePos)
-                    {
-                        const int deltaX = cursorPos.x - m_lastMousePos.x;
-                        const int deltaY = cursorPos.y - m_lastMousePos.y;
-
-                        if (deltaX != 0 || deltaY != 0)
-                        {
-                            const double deltaYaw   = static_cast<double>(deltaX) * mouseSensitivity * dt;
-                            const double deltaPitch = -static_cast<double>(deltaY) * mouseSensitivity * dt;
-
-                            const double newYaw   = character->GetYaw() + deltaYaw;
-                            const double newPitch = std::clamp(character->GetPitch() + deltaPitch, MinPitch, MaxPitch);
-                            character->SetOrientation(newYaw, newPitch);
-                        }
-                    }
-                    m_lastMousePos = cursorPos;
-                    m_hasLastMousePos = true;
-                }
-
-                const Vec3D walkForward = character->GetWalkForward();
-                const Vec3D walkRight   = character->GetWalkRight();
-
-                Vec3D moveDir(0.0, 0.0, 0.0);
-                if (GetAsyncKeyState('W') & 0x8000)
-                {
-                    moveDir += walkForward;
-                }
-                if (GetAsyncKeyState('S') & 0x8000)
-                {
-                    moveDir -= walkForward;
-                }
-                if (GetAsyncKeyState('D') & 0x8000)
-                {
-                    moveDir += walkRight;
-                }
-                if (GetAsyncKeyState('A') & 0x8000)
-                {
-                    moveDir -= walkRight;
-                }
-
-                if (moveDir.LengthSquared() > 0.0)
-                {
-                    const double walkSpeed = (GetAsyncKeyState(VK_SHIFT) & 0x8000) ? (PlayerWalkSpeed * 2.0) : PlayerWalkSpeed;
-                    const Vec3D horizVelocity = moveDir.Normalised() * walkSpeed;
-                    character->SetHorizontalSpeed(horizVelocity);
-                }
-                else
-                {
-                    character->SetHorizontalSpeed(Vec3D{ 0.0, 0.0, 0.0 });
-                }
+                character->ProcessPlayerInput(static_cast<float>(dt), !m_useSpectatorCamera);
             }
 
             const bool isToggleKeyDown = (GetAsyncKeyState(VK_F11) & 0x8000) != 0;
@@ -840,12 +787,11 @@ namespace Sandbox3D
         {
             if (character)
             {
-                character->SetHorizontalSpeed(Vec3D{ 0.0, 0.0, 0.0 });
+                character->ProcessPlayerInput(static_cast<float>(dt), false);
             }
             m_wasOverlayToggleKeyDown   = false;
             m_wasDebugCellToggleKeyDown = false;
             m_wasCameraToggleKeyDown    = false;
-            m_hasLastMousePos           = false;
         }
 
         m_scene.UpdateObjects(context);
@@ -1051,7 +997,10 @@ namespace Sandbox3D
         m_cameraPitch        = snapshot.cameraPitch;
         m_useSpectatorCamera = snapshot.useSpectatorCamera;
         m_currentTick        = snapshot.currentTick;
-        m_hasLastMousePos    = false;
+        if (auto character = m_scene.GetCharacter())
+        {
+            character->ResetInputState();
+        }
 
         SetAtmosphereParameters(snapshot.atmosphereParams);
         m_renderer.SetShowGizmo(m_useSpectatorCamera);

@@ -3,6 +3,8 @@
 #include "Character.h"
 #include "Maths/Quat.h"
 
+#include <windows.h>
+
 #include <algorithm>
 #include <cmath>
 
@@ -64,6 +66,78 @@ namespace Sandbox3D::Engine
 
         Body::Update(deltaTime);
         SynchroniseTransforms();
+    }
+
+    void Character::ResetInputState() noexcept
+    {
+        m_hasLastMousePos = false;
+    }
+
+    void Character::ProcessPlayerInput(float deltaTime, bool isInputActive)
+    {
+        if (!isInputActive)
+        {
+            SetHorizontalSpeed(Vec3D{ 0.0, 0.0, 0.0 });
+            m_hasLastMousePos = false;
+            return;
+        }
+
+        const double dt = static_cast<double>(deltaTime);
+        POINT cursorPos{};
+        if (GetCursorPos(&cursorPos))
+        {
+            if (m_hasLastMousePos)
+            {
+                const long deltaX = cursorPos.x - m_lastMouseX;
+                const long deltaY = cursorPos.y - m_lastMouseY;
+
+                if (deltaX != 0 || deltaY != 0)
+                {
+                    const double deltaYaw   = static_cast<double>(deltaX) * MouseSensitivity * dt;
+                    const double deltaPitch = -static_cast<double>(deltaY) * MouseSensitivity * dt;
+
+                    const double newYaw   = m_yaw + deltaYaw;
+                    const double newPitch = std::clamp(m_pitch + deltaPitch, MinPitch, MaxPitch);
+                    SetOrientation(newYaw, newPitch);
+                }
+            }
+
+            m_lastMouseX      = cursorPos.x;
+            m_lastMouseY      = cursorPos.y;
+            m_hasLastMousePos = true;
+        }
+
+        const Vec3D walkForward = GetWalkForward();
+        const Vec3D walkRight   = GetWalkRight();
+
+        Vec3D moveDir(0.0, 0.0, 0.0);
+        if (GetAsyncKeyState('W') & 0x8000)
+        {
+            moveDir += walkForward;
+        }
+        if (GetAsyncKeyState('S') & 0x8000)
+        {
+            moveDir -= walkForward;
+        }
+        if (GetAsyncKeyState('D') & 0x8000)
+        {
+            moveDir += walkRight;
+        }
+        if (GetAsyncKeyState('A') & 0x8000)
+        {
+            moveDir -= walkRight;
+        }
+
+        if (moveDir.LengthSquared() > 0.0)
+        {
+            const double currentSpeed  = (GetAsyncKeyState(VK_SHIFT) & 0x8000) ? (WalkSpeed * SprintMultiplier) : WalkSpeed;
+            const Vec3D  horizVelocity = moveDir.Normalised() * currentSpeed;
+            SetHorizontalSpeed(horizVelocity);
+        }
+        else
+        {
+            SetHorizontalSpeed(Vec3D{ 0.0, 0.0, 0.0 });
+        }
     }
 
     void Character::SetPosition(const Vec3D& position)
