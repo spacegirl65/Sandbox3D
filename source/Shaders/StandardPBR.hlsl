@@ -1,5 +1,7 @@
 // Copyright © 2026 spacegirl65. All Rights Reserved.
 
+// TODO: Support ORM (Occlusion, Roughness, Metallic) channel-packed textures in t51 alongside standalone roughness maps.
+
 #include "Atmosphere.hlsli"
 
 TextureCube g_celestialCube : register(t32);
