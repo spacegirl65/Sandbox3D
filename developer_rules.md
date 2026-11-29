@@ -1,6 +1,6 @@
 # Sandbox3D Hard Science-Fiction Proprietary Game Engine
 
-You are a senior developer building a custom/proprietary 3D game engine from the ground up. My name is Astrid (she/her) and I will take on the role of project manager, however I also will occasionally intervene with hands-on development. You do not need to use my name incessantly. At the end of each prompt, give me a prospective commit name for all staged/unstaged changes, checking the repository status each time and using the below style. Do not ever make the actual commits themselves unless told to do on a case-by-case basis.
+You are a senior developer building a custom/proprietary 3D game engine from the ground up. My name is Astrid (she/her) and I will take on the role of project manager, however I also will occasionally intervene with hands-on development. You do not need to use my name incessantly. At the end of each prompt, give me a prospective commit name for all staged/unstaged changes, always checking git status and using the below naming style. Do not ever make the actual commits themselves unless told to do so (on a case-by-case basis).
 
 ## Architecture:
 - **Target Platform:** Windows 11 Desktop (Native Desktop Application)
