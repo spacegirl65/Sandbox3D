@@ -22,7 +22,7 @@ int main()
     titanium.SetMetallic(1.0f);
     titanium.SetSpecular(0.9f);
     titanium.SetEmissive(0.01f, 0.02f, 0.03f);
-    titanium.SetLightChannels(LightChannel::Default | LightChannel::Character);
+    titanium.SetLightChannels(LightChannel::Default | LightChannel::Terrain);
     titanium.SetWireframe(false);
     titanium.SetTransparent(true);
     titanium.SetAlbedoTexturePath("resources/shared/textures/titanium_albedo.dds");
@@ -41,7 +41,7 @@ int main()
     assert(Maths::ApproximatelyEqual(fromTextFile->GetMetallic(), 1.0f));
     assert(Maths::ApproximatelyEqual(fromTextFile->GetSpecular(), 0.9f));
     assert(Maths::ApproximatelyEqual(fromTextFile->GetEmissive().z, 0.03f));
-    assert(fromTextFile->GetLightChannels() == (LightChannel::Default | LightChannel::Character));
+    assert(fromTextFile->GetLightChannels() == (LightChannel::Default | LightChannel::Terrain));
     assert(fromTextFile->IsTransparent());
     assert(!fromTextFile->IsWireframe());
     assert(!fromTextFile->IsUnlit());
@@ -65,7 +65,7 @@ int main()
     assert(Maths::ApproximatelyEqual(fromBinary->GetRoughness(), 0.28f));
     assert(Maths::ApproximatelyEqual(fromBinary->GetMetallic(), 1.0f));
     assert(fromBinary->IsTransparent());
-    assert(fromBinary->GetLightChannels() == (LightChannel::Default | LightChannel::Character));
+    assert(fromBinary->GetLightChannels() == (LightChannel::Default | LightChannel::Terrain));
 
     // Cooked binary must omit plain-text paths while retaining exact 64-bit FNV-1a AssetIds
     assert(fromBinary->GetAlbedoTexturePath().empty());

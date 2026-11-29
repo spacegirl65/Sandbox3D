@@ -684,7 +684,7 @@ namespace Sandbox3D::Renderer
     {
         auto mat = std::make_shared<Material>("DefaultMaterial");
         mat->SetShaderName("StandardPBR");
-        mat->SetLightChannels(LightChannel::Default | LightChannel::Character);
+        mat->SetLightChannels(LightChannel::Default);
         return mat;
     }
 

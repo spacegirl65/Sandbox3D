@@ -19,16 +19,14 @@ namespace Sandbox3D::Engine
         };
 
         static constexpr uint32_t None        = 0;
-        static constexpr uint32_t Default     = 1 << 0; // General scene meshes and default objects
+        static constexpr uint32_t Default     = 1 << 0; // General scene meshes, characters, and default objects
         static constexpr uint32_t Terrain     = 1 << 1; // Landscape and terrain geometry
-        static constexpr uint32_t Character   = 1 << 2; // Player character and dynamic entities
         static constexpr uint32_t All         = 0x0FFFFFFF;
 
-        static constexpr std::array<Descriptor, 3> NamedChannels =
+        static constexpr std::array<Descriptor, 2> NamedChannels =
         {{
             { "Default",   Default },
-            { "Terrain",   Terrain },
-            { "Character", Character }
+            { "Terrain",   Terrain }
         }};
     };
 
