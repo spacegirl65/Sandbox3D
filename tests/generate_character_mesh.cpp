@@ -28,6 +28,7 @@ int main()
     std::vector<uint32_t> indices;
 
     constexpr uint32_t sliceCount = 24u;
+    constexpr uint32_t bodyRingStride = sliceCount + 1u;
     constexpr uint32_t halfStacks = 8u;
     constexpr float pi = std::numbers::pi_v<float>;
     constexpr float twoPi = 2.0f * pi;
@@ -41,11 +42,13 @@ int main()
     const float bottomHemisphereCenterY = r;
 
     // Top pole of capsule body
+    const float bodyTotalHeight = (2.0f * r) + h;
     const uint32_t bodyTopPoleIdx = static_cast<uint32_t>(vertices.size());
     vertices.push_back({
         Vec3(0.0f, topHemisphereCenterY + r, 0.0f),
         Vec3(0.0f, 1.0f, 0.0f),
-        bodyColor
+        bodyColor,
+        Vec2(0.5f, 0.0f)
     });
 
     // Top hemisphere rings (excluding pole and equator)
@@ -56,43 +59,49 @@ int main()
         const float sinPhi = std::sin(phi);
         const float y = topHemisphereCenterY + r * cosPhi;
         const float ringR = r * sinPhi;
+        const float v = 1.0f - (y / bodyTotalHeight);
 
-        for (uint32_t j = 0; j < sliceCount; ++j)
+        for (uint32_t j = 0; j <= sliceCount; ++j)
         {
-            const float theta = (static_cast<float>(j) / static_cast<float>(sliceCount)) * twoPi;
+            const float u = static_cast<float>(j) / static_cast<float>(sliceCount);
+            const float theta = u * twoPi;
             const float cosTheta = std::cos(theta);
             const float sinTheta = std::sin(theta);
 
             const Vec3 normal(sinPhi * sinTheta, cosPhi, sinPhi * cosTheta);
             const Vec3 position(ringR * sinTheta, y, ringR * cosTheta);
-            vertices.push_back({ position, normal.Normalised(), bodyColor });
+            vertices.push_back({ position, normal.Normalised(), bodyColor, Vec2(u, v) });
         }
     }
 
     // Top cylinder ring (at top of cylinder)
     const uint32_t topCylinderRingStart = static_cast<uint32_t>(vertices.size());
-    for (uint32_t j = 0; j < sliceCount; ++j)
+    const float topCylV = 1.0f - (topHemisphereCenterY / bodyTotalHeight);
+    for (uint32_t j = 0; j <= sliceCount; ++j)
     {
-        const float theta = (static_cast<float>(j) / static_cast<float>(sliceCount)) * twoPi;
+        const float u = static_cast<float>(j) / static_cast<float>(sliceCount);
+        const float theta = u * twoPi;
         const float cosTheta = std::cos(theta);
         const float sinTheta = std::sin(theta);
 
         const Vec3 normal(sinTheta, 0.0f, cosTheta);
         const Vec3 position(r * sinTheta, topHemisphereCenterY, r * cosTheta);
-        vertices.push_back({ position, normal.Normalised(), bodyColor });
+        vertices.push_back({ position, normal.Normalised(), bodyColor, Vec2(u, topCylV) });
     }
 
     // Bottom cylinder ring (at bottom of cylinder)
     const uint32_t bottomCylinderRingStart = static_cast<uint32_t>(vertices.size());
-    for (uint32_t j = 0; j < sliceCount; ++j)
+    const float bottomCylV = 1.0f - (bottomHemisphereCenterY / bodyTotalHeight);
+    for (uint32_t j = 0; j <= sliceCount; ++j)
     {
-        const float theta = (static_cast<float>(j) / static_cast<float>(sliceCount)) * twoPi;
+        const float u = static_cast<float>(j) / static_cast<float>(sliceCount);
+        const float theta = u * twoPi;
         const float cosTheta = std::cos(theta);
         const float sinTheta = std::sin(theta);
 
         const Vec3 normal(sinTheta, 0.0f, cosTheta);
         const Vec3 position(r * sinTheta, bottomHemisphereCenterY, r * cosTheta);
-        vertices.push_back({ position, normal.Normalised(), bodyColor });
+        vertices.push_back({ position, normal.Normalised(), bodyColor, Vec2(u, bottomCylV) });
     }
 
     // Bottom hemisphere rings (from below equator to above bottom pole)
@@ -103,16 +112,18 @@ int main()
         const float sinPhi = std::sin(phi);
         const float y = bottomHemisphereCenterY + r * cosPhi;
         const float ringR = r * sinPhi;
+        const float v = 1.0f - (y / bodyTotalHeight);
 
-        for (uint32_t j = 0; j < sliceCount; ++j)
+        for (uint32_t j = 0; j <= sliceCount; ++j)
         {
-            const float theta = (static_cast<float>(j) / static_cast<float>(sliceCount)) * twoPi;
+            const float u = static_cast<float>(j) / static_cast<float>(sliceCount);
+            const float theta = u * twoPi;
             const float cosTheta = std::cos(theta);
             const float sinTheta = std::sin(theta);
 
             const Vec3 normal(sinPhi * sinTheta, cosPhi, sinPhi * cosTheta);
             const Vec3 position(ringR * sinTheta, y, ringR * cosTheta);
-            vertices.push_back({ position, normal.Normalised(), bodyColor });
+            vertices.push_back({ position, normal.Normalised(), bodyColor, Vec2(u, v) });
         }
     }
 
@@ -121,7 +132,8 @@ int main()
     vertices.push_back({
         Vec3(0.0f, bottomHemisphereCenterY - r, 0.0f),
         Vec3(0.0f, -1.0f, 0.0f),
-        bodyColor
+        bodyColor,
+        Vec2(0.5f, 1.0f)
     });
 
     // Top cap indices (top pole to first ring)
@@ -129,7 +141,7 @@ int main()
     for (uint32_t j = 0; j < sliceCount; ++j)
     {
         const uint32_t curr = 1u + j;
-        const uint32_t next = 1u + ((j + 1u) % sliceCount);
+        const uint32_t next = 1u + (j + 1u);
         indices.push_back(bodyTopPoleIdx);
         indices.push_back(curr);
         indices.push_back(next);
@@ -140,12 +152,12 @@ int main()
     const uint32_t totalBodyRings = (halfStacks - 1u) * 2u + 2u;
     for (uint32_t ring = 0; ring < totalBodyRings - 1u; ++ring)
     {
-        const uint32_t rowA = 1u + ring * sliceCount;
-        const uint32_t rowB = 1u + (ring + 1u) * sliceCount;
+        const uint32_t rowA = 1u + ring * bodyRingStride;
+        const uint32_t rowB = 1u + (ring + 1u) * bodyRingStride;
 
         for (uint32_t j = 0; j < sliceCount; ++j)
         {
-            const uint32_t nextJ = (j + 1u) % sliceCount;
+            const uint32_t nextJ = j + 1u;
             const uint32_t a = rowA + j;
             const uint32_t b = rowA + nextJ;
             const uint32_t c = rowB + j;
@@ -166,11 +178,11 @@ int main()
 
     // Bottom cap indices (last ring to bottom pole)
     // Clockwise winding facing outward: curr -> bodyBottomPoleIdx -> next
-    const uint32_t lastBodyRingStart = 1u + (totalBodyRings - 1u) * sliceCount;
+    const uint32_t lastBodyRingStart = 1u + (totalBodyRings - 1u) * bodyRingStride;
     for (uint32_t j = 0; j < sliceCount; ++j)
     {
         const uint32_t curr = lastBodyRingStart + j;
-        const uint32_t next = lastBodyRingStart + ((j + 1u) % sliceCount);
+        const uint32_t next = lastBodyRingStart + (j + 1u);
         indices.push_back(curr);
         indices.push_back(bodyBottomPoleIdx);
         indices.push_back(next);
@@ -183,34 +195,38 @@ int main()
     const float headCenterY = topHemisphereCenterY + r + headRadius * headOverlapFactor;
     constexpr uint32_t headStackCount = 14u;
     constexpr uint32_t headSliceCount = 24u;
+    constexpr uint32_t headRingStride = headSliceCount + 1u;
 
     // Top pole of head
     const uint32_t headTopPoleIdx = static_cast<uint32_t>(vertices.size());
     vertices.push_back({
         Vec3(0.0f, headCenterY + headRadius, 0.0f),
         Vec3(0.0f, 1.0f, 0.0f),
-        headColor
+        headColor,
+        Vec2(0.5f, 0.0f)
     });
 
     // Intermediate rings of head sphere
     const uint32_t headFirstRingIdx = static_cast<uint32_t>(vertices.size());
     for (uint32_t i = 1; i < headStackCount; ++i)
     {
-        const float phi = (static_cast<float>(i) / static_cast<float>(headStackCount)) * pi;
+        const float v = static_cast<float>(i) / static_cast<float>(headStackCount);
+        const float phi = v * pi;
         const float cosPhi = std::cos(phi);
         const float sinPhi = std::sin(phi);
         const float y = headCenterY + headRadius * cosPhi;
         const float ringR = headRadius * sinPhi;
 
-        for (uint32_t j = 0; j < headSliceCount; ++j)
+        for (uint32_t j = 0; j <= headSliceCount; ++j)
         {
-            const float theta = (static_cast<float>(j) / static_cast<float>(headSliceCount)) * twoPi;
+            const float u = static_cast<float>(j) / static_cast<float>(headSliceCount);
+            const float theta = u * twoPi;
             const float cosTheta = std::cos(theta);
             const float sinTheta = std::sin(theta);
 
             const Vec3 normal(sinPhi * sinTheta, cosPhi, sinPhi * cosTheta);
             const Vec3 position(ringR * sinTheta, y, ringR * cosTheta);
-            vertices.push_back({ position, normal.Normalised(), headColor });
+            vertices.push_back({ position, normal.Normalised(), headColor, Vec2(u, v) });
         }
     }
 
@@ -219,7 +235,8 @@ int main()
     vertices.push_back({
         Vec3(0.0f, headCenterY - headRadius, 0.0f),
         Vec3(0.0f, -1.0f, 0.0f),
-        headColor
+        headColor,
+        Vec2(0.5f, 1.0f)
     });
 
     // Head top cap
@@ -227,7 +244,7 @@ int main()
     for (uint32_t j = 0; j < headSliceCount; ++j)
     {
         const uint32_t curr = headFirstRingIdx + j;
-        const uint32_t next = headFirstRingIdx + ((j + 1u) % headSliceCount);
+        const uint32_t next = headFirstRingIdx + (j + 1u);
         indices.push_back(headTopPoleIdx);
         indices.push_back(curr);
         indices.push_back(next);
@@ -236,12 +253,12 @@ int main()
     // Head intermediate quads
     for (uint32_t i = 0; i < headStackCount - 2u; ++i)
     {
-        const uint32_t rowA = headFirstRingIdx + i * headSliceCount;
-        const uint32_t rowB = headFirstRingIdx + (i + 1u) * headSliceCount;
+        const uint32_t rowA = headFirstRingIdx + i * headRingStride;
+        const uint32_t rowB = headFirstRingIdx + (i + 1u) * headRingStride;
 
         for (uint32_t j = 0; j < headSliceCount; ++j)
         {
-            const uint32_t nextJ = (j + 1u) % headSliceCount;
+            const uint32_t nextJ = j + 1u;
             const uint32_t a = rowA + j;
             const uint32_t b = rowA + nextJ;
             const uint32_t c = rowB + j;
@@ -259,11 +276,11 @@ int main()
 
     // Head bottom cap
     // Clockwise winding facing outward: curr -> headBottomPoleIdx -> next
-    const uint32_t headLastRowStart = headFirstRingIdx + (headStackCount - 2u) * headSliceCount;
+    const uint32_t headLastRowStart = headFirstRingIdx + (headStackCount - 2u) * headRingStride;
     for (uint32_t j = 0; j < headSliceCount; ++j)
     {
         const uint32_t curr = headLastRowStart + j;
-        const uint32_t next = headLastRowStart + ((j + 1u) % headSliceCount);
+        const uint32_t next = headLastRowStart + (j + 1u);
         indices.push_back(curr);
         indices.push_back(headBottomPoleIdx);
         indices.push_back(next);

@@ -29,7 +29,7 @@ int main()
     Renderer::MeshFileHeader header{};
     std::memcpy(&header, headerSlice.data(), sizeof(header));
     assert(header.magic[0] == 'S' && header.magic[1] == '3' && header.magic[2] == 'D' && header.magic[3] == 'M');
-    assert(header.vertexCount == 700);
+    assert(header.vertexCount == 729);
     assert(header.indexCount == 4176);
 
     // Out-of-bounds and overflow-safe slice checks

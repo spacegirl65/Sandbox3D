@@ -134,7 +134,7 @@ int main()
     assert(memoryMesh != nullptr);
     assert(memoryMesh->IsInitialised());
     assert(memoryMesh->GetName() == "entities/character.mesh");
-    assert(meshHeader.vertexCount == 700);
+    assert(meshHeader.vertexCount == 729);
     assert(meshHeader.indexCount == 4176);
     std::cout << "  Passed: Span-based Texture::LoadFromDdsMemory and Mesh::LoadFromMemory verified.\n";
 

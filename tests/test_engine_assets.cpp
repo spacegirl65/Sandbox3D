@@ -59,7 +59,7 @@ int main()
     assert(charMeshHandle.IsValid());
     assert(Assets::Load<Renderer::Mesh>("entities/character.mesh") == charMeshHandle);
     assert(Assets::TryGet(charMeshHandle) != nullptr);
-    assert(Assets::TryGet(charMeshHandle)->GetVertexCount() == 700 || device == nullptr);
+    assert(Assets::TryGet(charMeshHandle)->GetVertexCount() == 729 || device == nullptr);
 
     const auto stdVsHandle = Assets::LoadShader("StandardPBR.hlsl", "VSMain", Renderer::ShaderStage::Vertex);
     assert(stdVsHandle.IsValid());

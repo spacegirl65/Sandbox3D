@@ -216,12 +216,11 @@ namespace Sandbox3D::Renderer
         }
 
         MeshFileHeader header{};
-        header.version     = 2u;
         header.magic[0] = 'S';
         header.magic[1] = '3';
         header.magic[2] = 'D';
         header.magic[3] = 'M';
-        header.version  = 1;
+        header.version  = 2u;
         header.vertexCount = static_cast<uint32_t>(vertices.size());
         header.indexCount  = static_cast<uint32_t>(indices.size());
 
