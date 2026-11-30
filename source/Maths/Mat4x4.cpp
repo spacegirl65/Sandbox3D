@@ -387,11 +387,21 @@ namespace Sandbox3D::Maths
         const _Vec3<T>& upVector
     ) noexcept
     {
+        return LookTo(eyePosition, targetPosition - eyePosition, upVector);
+    }
+
+    template <std::floating_point T>
+    _Mat4x4<T> _Mat4x4<T>::LookTo(
+        const _Vec3<T>& eyePosition,
+        const _Vec3<T>& forwardDirection,
+        const _Vec3<T>& upVector
+    ) noexcept
+    {
         constexpr T zero = static_cast<T>(0);
         constexpr T one = static_cast<T>(1);
         constexpr T collinearThreshold = one - DefaultEpsilon<T>;
 
-        _Vec3<T> zAxis = (targetPosition - eyePosition).Normalised();
+        _Vec3<T> zAxis = forwardDirection.Normalised();
         if (zAxis.IsZero())
         {
             zAxis = _Vec3<T>::Forward();
@@ -504,23 +514,8 @@ namespace Sandbox3D::Maths
         const _Mat4x4<double>& viewMatrix
     ) noexcept
     {
-        // Evaluate world-space translation relative to the camera in 64-bit double precision
-        const _Vec3<double> worldTranslation = worldMatrix.GetTranslation();
-        const _Vec3<double> relativeTranslation = worldTranslation - cameraWorldPosition;
-
-        // Clone world matrix with camera-relative translation
-        _Mat4x4<double> relativeWorld = worldMatrix;
-        relativeWorld.SetTranslation(relativeTranslation);
-
-        // Extract purely rotational view matrix (camera placed at relative origin)
-        _Mat4x4<double> rotationView = viewMatrix;
-        rotationView.SetTranslation(_Vec3<double>::Zero());
-
-        // Combine into Model-View matrix in 64-bit precision
-        const _Mat4x4<double> relativeModelView = relativeWorld * rotationView;
-
-        // Down-convert to 32-bit single precision for GPU submission without vertex jitter
-        return _Mat4x4<float>(relativeModelView);
+        const _Vec3<double> relativeTranslation = worldMatrix.GetTranslation() - cameraWorldPosition;
+        return CreateCameraRelativeModelViewFromOffset(worldMatrix, relativeTranslation, viewMatrix);
     }
 
     template <std::floating_point T>
@@ -529,15 +524,35 @@ namespace Sandbox3D::Maths
         const _Vec3<double>& cameraWorldPosition
     ) noexcept
     {
-        // Evaluate world-space translation relative to the camera in 64-bit double precision
-        const _Vec3<double> worldTranslation = worldMatrix.GetTranslation();
-        const _Vec3<double> relativeTranslation = worldTranslation - cameraWorldPosition;
+        const _Vec3<double> relativeTranslation = worldMatrix.GetTranslation() - cameraWorldPosition;
+        return CreateCameraRelativeWorldFromOffset(worldMatrix, relativeTranslation);
+    }
 
-        // Clone world matrix with camera-relative translation
+    template <std::floating_point T>
+    _Mat4x4<float> _Mat4x4<T>::CreateCameraRelativeModelViewFromOffset(
+        const _Mat4x4<double>& worldMatrix,
+        const _Vec3<double>& cameraRelativeTranslation,
+        const _Mat4x4<double>& viewMatrix
+    ) noexcept
+    {
         _Mat4x4<double> relativeWorld = worldMatrix;
-        relativeWorld.SetTranslation(relativeTranslation);
+        relativeWorld.SetTranslation(cameraRelativeTranslation);
 
-        // Down-convert to 32-bit single precision for GPU constant buffer submission
+        _Mat4x4<double> rotationView = viewMatrix;
+        rotationView.SetTranslation(_Vec3<double>::Zero());
+
+        const _Mat4x4<double> relativeModelView = relativeWorld * rotationView;
+        return _Mat4x4<float>(relativeModelView);
+    }
+
+    template <std::floating_point T>
+    _Mat4x4<float> _Mat4x4<T>::CreateCameraRelativeWorldFromOffset(
+        const _Mat4x4<double>& worldMatrix,
+        const _Vec3<double>& cameraRelativeTranslation
+    ) noexcept
+    {
+        _Mat4x4<double> relativeWorld = worldMatrix;
+        relativeWorld.SetTranslation(cameraRelativeTranslation);
         return _Mat4x4<float>(relativeWorld);
     }
 

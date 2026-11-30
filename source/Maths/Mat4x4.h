@@ -86,6 +86,7 @@ namespace Sandbox3D::Maths
 
         // Camera & projection systems
         [[nodiscard]] static _Mat4x4 LookAt(const _Vec3<T>& eyePosition, const _Vec3<T>& targetPosition, const _Vec3<T>& upVector) noexcept;
+        [[nodiscard]] static _Mat4x4 LookTo(const _Vec3<T>& eyePosition, const _Vec3<T>& forwardDirection, const _Vec3<T>& upVector) noexcept;
         [[nodiscard]] static _Mat4x4 Perspective(T fovYRadians, T aspectRatio, T nearZ, T farZ) noexcept;
         [[nodiscard]] static _Mat4x4 Perspective(T left, T right, T bottom, T top, T nearZ, T farZ) noexcept;
         [[nodiscard]] static _Mat4x4 Orthographic(T width, T height, T nearZ, T farZ) noexcept;
@@ -102,6 +103,18 @@ namespace Sandbox3D::Maths
         [[nodiscard]] static _Mat4x4<float> CreateCameraRelativeWorld(
             const _Mat4x4<double>& worldMatrix,
             const _Vec3<double>& cameraWorldPosition
+        ) noexcept;
+
+        // Hierarchy-aware camera-relative generators accepting a pre-cancelled double-precision relative translation
+        [[nodiscard]] static _Mat4x4<float> CreateCameraRelativeModelViewFromOffset(
+            const _Mat4x4<double>& worldMatrix,
+            const _Vec3<double>& cameraRelativeTranslation,
+            const _Mat4x4<double>& viewMatrix
+        ) noexcept;
+
+        [[nodiscard]] static _Mat4x4<float> CreateCameraRelativeWorldFromOffset(
+            const _Mat4x4<double>& worldMatrix,
+            const _Vec3<double>& cameraRelativeTranslation
         ) noexcept;
 
         // Vector transformations
