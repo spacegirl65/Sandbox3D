@@ -3,6 +3,7 @@
 #include "Spline.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace Sandbox3D::Maths
@@ -17,9 +18,30 @@ namespace Sandbox3D::Maths
             const T wrapped = std::fmod(u, one);
             return (wrapped < zero) ? (wrapped + one) : wrapped;
         }
+
+        // Five-point Gauss-Legendre quadrature nodes and weights on [-1, 1] for tenth-order smooth arc-length integration
+        template <std::floating_point T>
+        struct GaussLegendre5
+        {
+            static constexpr std::array<T, 5> Nodes = {
+                static_cast<T>(-0.9061798459386640),
+                static_cast<T>(-0.5384693101056831),
+                static_cast<T>(0.0),
+                static_cast<T>(0.5384693101056831),
+                static_cast<T>(0.9061798459386640)
+            };
+
+            static constexpr std::array<T, 5> Weights = {
+                static_cast<T>(0.2369268850561891),
+                static_cast<T>(0.4786286704993665),
+                static_cast<T>(0.5688888888888889),
+                static_cast<T>(0.4786286704993665),
+                static_cast<T>(0.2369268850561891)
+            };
+        };
     }
 
-    // --- _CubicHermiteSpline ---
+    // Piecewise Cubic Hermite spline implementation
 
     template <std::floating_point T>
     _CubicHermiteSpline<T>::_CubicHermiteSpline(std::vector<Knot> knots, bool closed) noexcept
@@ -29,9 +51,19 @@ namespace Sandbox3D::Maths
     }
 
     template <std::floating_point T>
-    void _CubicHermiteSpline<T>::AddKnot(const _Vec3<T>& position, const _Vec3<T>& tangent)
+    void _CubicHermiteSpline<T>::AddKnot(const _Vec3<T>& position, const _Vec3<T>& symmetricTangent)
     {
-        m_knots.emplace_back(position, tangent);
+        m_knots.emplace_back(position, symmetricTangent);
+    }
+
+    template <std::floating_point T>
+    void _CubicHermiteSpline<T>::AddKnot(
+        const _Vec3<T>& position,
+        const _Vec3<T>& incomingTangent,
+        const _Vec3<T>& outgoingTangent
+    )
+    {
+        m_knots.emplace_back(position, incomingTangent, outgoingTangent);
     }
 
     template <std::floating_point T>
@@ -49,7 +81,8 @@ namespace Sandbox3D::Maths
     template <std::floating_point T>
     size_t _CubicHermiteSpline<T>::GetSegmentCount() const noexcept
     {
-        if (m_knots.size() < 2)
+        constexpr size_t minKnotsForSegment = 2;
+        if (m_knots.size() < minKnotsForSegment)
         {
             return 0;
         }
@@ -104,13 +137,14 @@ namespace Sandbox3D::Maths
 
         const Knot& k0 = m_knots[segIdx];
         const Knot& k1 = m_knots[(segIdx + 1) % m_knots.size()];
-        return EvaluateSegment(k0.position, k0.tangent, k1.position, k1.tangent, localT);
+        return EvaluateSegment(k0.position, k0.outgoingTangent, k1.position, k1.incomingTangent, localT);
     }
 
     template <std::floating_point T>
     _Vec3<T> _CubicHermiteSpline<T>::EvaluateDerivative(T u) const noexcept
     {
-        if (m_knots.size() < 2)
+        constexpr size_t minKnotsForSegment = 2;
+        if (m_knots.size() < minKnotsForSegment)
         {
             return _Vec3<T>::Zero();
         }
@@ -122,13 +156,14 @@ namespace Sandbox3D::Maths
         const Knot& k0 = m_knots[segIdx];
         const Knot& k1 = m_knots[(segIdx + 1) % m_knots.size()];
         const T scale = static_cast<T>(GetSegmentCount());
-        return EvaluateSegmentDerivative(k0.position, k0.tangent, k1.position, k1.tangent, localT) * scale;
+        return EvaluateSegmentDerivative(k0.position, k0.outgoingTangent, k1.position, k1.incomingTangent, localT) * scale;
     }
 
     template <std::floating_point T>
     _Vec3<T> _CubicHermiteSpline<T>::EvaluateSecondDerivative(T u) const noexcept
     {
-        if (m_knots.size() < 2)
+        constexpr size_t minKnotsForSegment = 2;
+        if (m_knots.size() < minKnotsForSegment)
         {
             return _Vec3<T>::Zero();
         }
@@ -140,7 +175,7 @@ namespace Sandbox3D::Maths
         const Knot& k0 = m_knots[segIdx];
         const Knot& k1 = m_knots[(segIdx + 1) % m_knots.size()];
         const T scale = static_cast<T>(GetSegmentCount());
-        return EvaluateSegmentSecondDerivative(k0.position, k0.tangent, k1.position, k1.tangent, localT) * (scale * scale);
+        return EvaluateSegmentSecondDerivative(k0.position, k0.outgoingTangent, k1.position, k1.incomingTangent, localT) * (scale * scale);
     }
 
     template <std::floating_point T>
@@ -175,6 +210,8 @@ namespace Sandbox3D::Maths
     T _CubicHermiteSpline<T>::ComputeArcLength(uint32_t subdivisionsPerSegment) const noexcept
     {
         constexpr T zero = static_cast<T>(0);
+        constexpr T half = static_cast<T>(0.5);
+
         const size_t segmentCount = GetSegmentCount();
         if (segmentCount == 0)
         {
@@ -182,17 +219,33 @@ namespace Sandbox3D::Maths
         }
 
         const uint32_t safeSubdivisions = std::max(1u, subdivisionsPerSegment);
-        const size_t totalSteps = segmentCount * static_cast<size_t>(safeSubdivisions);
-        const T invSteps = static_cast<T>(1) / static_cast<T>(totalSteps);
+        const T subIntervalWidth = static_cast<T>(1) / static_cast<T>(safeSubdivisions);
+        const T halfWidth = half * subIntervalWidth;
 
         T totalLength = zero;
-        _Vec3<T> previousPoint = Evaluate(zero);
-        for (size_t step = 1; step <= totalSteps; ++step)
+        for (size_t segIdx = 0; segIdx < segmentCount; ++segIdx)
         {
-            const T u = static_cast<T>(step) * invSteps;
-            const _Vec3<T> currentPoint = Evaluate(u);
-            totalLength += (currentPoint - previousPoint).Length();
-            previousPoint = currentPoint;
+            const Knot& k0 = m_knots[segIdx];
+            const Knot& k1 = m_knots[(segIdx + 1) % m_knots.size()];
+
+            for (uint32_t sub = 0; sub < safeSubdivisions; ++sub)
+            {
+                const T subMidpoint = (static_cast<T>(sub) + half) * subIntervalWidth;
+                T subIntegral = zero;
+                for (size_t q = 0; q < GaussLegendre5<T>::Nodes.size(); ++q)
+                {
+                    const T localT = subMidpoint + halfWidth * GaussLegendre5<T>::Nodes[q];
+                    const _Vec3<T> deriv = EvaluateSegmentDerivative(
+                        k0.position,
+                        k0.outgoingTangent,
+                        k1.position,
+                        k1.incomingTangent,
+                        localT
+                    );
+                    subIntegral += GaussLegendre5<T>::Weights[q] * deriv.Length();
+                }
+                totalLength += halfWidth * subIntegral;
+            }
         }
         return totalLength;
     }
@@ -268,7 +321,13 @@ namespace Sandbox3D::Maths
         return p0 * ddh00 + m0 * ddh10 + p1 * ddh01 + m1 * ddh11;
     }
 
-    // --- _CatmullRomSpline ---
+    template <std::floating_point T>
+    bool _CubicHermiteSpline<T>::operator==(const _CubicHermiteSpline& rhs) const noexcept
+    {
+        return m_closed == rhs.m_closed && m_knots == rhs.m_knots;
+    }
+
+    // Smooth interpolating Catmull-Rom spline implementation
 
     template <std::floating_point T>
     _CatmullRomSpline<T>::_CatmullRomSpline(
@@ -297,7 +356,8 @@ namespace Sandbox3D::Maths
     template <std::floating_point T>
     size_t _CatmullRomSpline<T>::GetSegmentCount() const noexcept
     {
-        if (m_points.size() < 2)
+        constexpr size_t minPointsForSegment = 2;
+        if (m_points.size() < minPointsForSegment)
         {
             return 0;
         }
@@ -305,11 +365,65 @@ namespace Sandbox3D::Maths
     }
 
     template <std::floating_point T>
+    void _CatmullRomSpline<T>::ResolveControlQuad(
+        size_t segmentIndex,
+        _Vec3<T>& outP0,
+        _Vec3<T>& outP1,
+        _Vec3<T>& outP2,
+        _Vec3<T>& outP3
+    ) const noexcept
+    {
+        const size_t n = m_points.size();
+        if (m_closed)
+        {
+            outP0 = m_points[(segmentIndex + n - 1) % n];
+            outP1 = m_points[segmentIndex];
+            outP2 = m_points[(segmentIndex + 1) % n];
+            outP3 = m_points[(segmentIndex + 2) % n];
+        }
+        else
+        {
+            outP1 = m_points[segmentIndex];
+            outP2 = m_points[segmentIndex + 1];
+            outP0 = (segmentIndex == 0) ? (outP1 + (outP1 - outP2)) : m_points[segmentIndex - 1];
+            outP3 = (segmentIndex + 2 >= n) ? (outP2 + (outP2 - outP1)) : m_points[segmentIndex + 2];
+        }
+    }
+
+    template <std::floating_point T>
+    void _CatmullRomSpline<T>::ResolveSegmentParameter(T u, size_t& outSegmentIndex, T& outLocalT) const noexcept
+    {
+        constexpr T zero = static_cast<T>(0);
+        constexpr T one  = static_cast<T>(1);
+
+        const size_t segmentCount = GetSegmentCount();
+        if (segmentCount == 0)
+        {
+            outSegmentIndex = 0;
+            outLocalT = zero;
+            return;
+        }
+
+        const T normalised = m_closed ? WrapUnitParameter(u) : Clamp(u, zero, one);
+        const T scaled = normalised * static_cast<T>(segmentCount);
+        size_t segIdx = static_cast<size_t>(std::floor(scaled));
+        T localT = scaled - static_cast<T>(segIdx);
+        if (segIdx >= segmentCount)
+        {
+            segIdx = segmentCount - 1;
+            localT = one;
+        }
+
+        outSegmentIndex = segIdx;
+        outLocalT = localT;
+    }
+
+    template <std::floating_point T>
     T _CatmullRomSpline<T>::ComputeKnotStep(const _Vec3<T>& a, const _Vec3<T>& b) const noexcept
     {
-        constexpr T one        = static_cast<T>(1);
-        constexpr T half       = static_cast<T>(0.5);
-        constexpr T minStep    = static_cast<T>(1e-6);
+        constexpr T one                        = static_cast<T>(1);
+        constexpr T minStep                    = static_cast<T>(1e-6);
+        constexpr T centripetalDistSqExponent  = static_cast<T>(0.25);
 
         if (m_parameterisation == SplineParameterisation::Uniform)
         {
@@ -324,10 +438,9 @@ namespace Sandbox3D::Maths
 
         if (m_parameterisation == SplineParameterisation::Centripetal)
         {
-            return std::max(minStep, std::pow(distSq, static_cast<T>(0.25)));
+            return std::max(minStep, std::pow(distSq, centripetalDistSqExponent));
         }
 
-        // Chordal (alpha = 1.0): sqrt(distSq)
         return std::max(minStep, std::sqrt(distSq));
     }
 
@@ -338,11 +451,16 @@ namespace Sandbox3D::Maths
         const _Vec3<T>& p2,
         const _Vec3<T>& p3,
         T localT,
-        _Vec3<T>* outDerivative
+        _Vec3<T>* outFirstDerivative,
+        _Vec3<T>* outSecondDerivative
     ) const noexcept
     {
         // Barry-Goldman pyramidal evaluation supporting uniform, centripetal, and chordal knot intervals
-        const T t0 = static_cast<T>(0);
+        constexpr T zero = static_cast<T>(0);
+        constexpr T one  = static_cast<T>(1);
+        constexpr T two  = static_cast<T>(2);
+
+        const T t0 = zero;
         const T t1 = t0 + ComputeKnotStep(p0, p1);
         const T t2 = t1 + ComputeKnotStep(p1, p2);
         const T t3 = t2 + ComputeKnotStep(p2, p3);
@@ -350,11 +468,11 @@ namespace Sandbox3D::Maths
         const T span12 = t2 - t1;
         const T t = t1 + localT * span12;
 
-        const T inv10 = static_cast<T>(1) / (t1 - t0);
-        const T inv21 = static_cast<T>(1) / span12;
-        const T inv32 = static_cast<T>(1) / (t3 - t2);
-        const T inv20 = static_cast<T>(1) / (t2 - t0);
-        const T inv31 = static_cast<T>(1) / (t3 - t1);
+        const T inv10 = one / (t1 - t0);
+        const T inv21 = one / span12;
+        const T inv32 = one / (t3 - t2);
+        const T inv20 = one / (t2 - t0);
+        const T inv31 = one / (t3 - t1);
 
         const _Vec3<T> a1 = p0 * ((t1 - t) * inv10) + p1 * ((t - t0) * inv10);
         const _Vec3<T> a2 = p1 * ((t2 - t) * inv21) + p2 * ((t - t1) * inv21);
@@ -365,7 +483,7 @@ namespace Sandbox3D::Maths
 
         const _Vec3<T> c = b1 * ((t2 - t) * inv21) + b2 * ((t - t1) * inv21);
 
-        if (outDerivative)
+        if (outFirstDerivative || outSecondDerivative)
         {
             const _Vec3<T> da1 = (p1 - p0) * inv10;
             const _Vec3<T> da2 = (p2 - p1) * inv21;
@@ -374,8 +492,21 @@ namespace Sandbox3D::Maths
             const _Vec3<T> db1 = (a2 - a1) * inv20 + da1 * ((t2 - t) * inv20) + da2 * ((t - t0) * inv20);
             const _Vec3<T> db2 = (a3 - a2) * inv31 + da2 * ((t3 - t) * inv31) + da3 * ((t - t1) * inv31);
 
-            const _Vec3<T> dcDt = (b2 - b1) * inv21 + db1 * ((t2 - t) * inv21) + db2 * ((t - t1) * inv21);
-            *outDerivative = dcDt * span12;
+            if (outFirstDerivative)
+            {
+                const _Vec3<T> dcDt = (b2 - b1) * inv21 + db1 * ((t2 - t) * inv21) + db2 * ((t - t1) * inv21);
+                *outFirstDerivative = dcDt * span12;
+            }
+
+            if (outSecondDerivative)
+            {
+                const _Vec3<T> ddb1 = (da2 - da1) * (two * inv20);
+                const _Vec3<T> ddb2 = (da3 - da2) * (two * inv31);
+                const _Vec3<T> ddcDt2 = (db2 - db1) * (two * inv21)
+                    + ddb1 * ((t2 - t) * inv21)
+                    + ddb2 * ((t - t1) * inv21);
+                *outSecondDerivative = ddcDt2 * (span12 * span12);
+            }
         }
 
         return c;
@@ -393,90 +524,66 @@ namespace Sandbox3D::Maths
             return m_points[0];
         }
 
-        constexpr T zero = static_cast<T>(0);
-        constexpr T one  = static_cast<T>(1);
+        size_t segIdx = 0;
+        T localT = static_cast<T>(0);
+        ResolveSegmentParameter(u, segIdx, localT);
 
-        const size_t segmentCount = GetSegmentCount();
-        const T normalised = m_closed ? WrapUnitParameter(u) : Clamp(u, zero, one);
-        const T scaled = normalised * static_cast<T>(segmentCount);
-        size_t segIdx = static_cast<size_t>(std::floor(scaled));
-        T localT = scaled - static_cast<T>(segIdx);
-        if (segIdx >= segmentCount)
-        {
-            segIdx = segmentCount - 1;
-            localT = one;
-        }
-
-        const size_t n = m_points.size();
         _Vec3<T> p0{};
         _Vec3<T> p1{};
         _Vec3<T> p2{};
         _Vec3<T> p3{};
+        ResolveControlQuad(segIdx, p0, p1, p2, p3);
 
-        if (m_closed)
-        {
-            p0 = m_points[(segIdx + n - 1) % n];
-            p1 = m_points[segIdx];
-            p2 = m_points[(segIdx + 1) % n];
-            p3 = m_points[(segIdx + 2) % n];
-        }
-        else
-        {
-            p1 = m_points[segIdx];
-            p2 = m_points[segIdx + 1];
-            p0 = (segIdx == 0) ? (p1 + (p1 - p2)) : m_points[segIdx - 1];
-            p3 = (segIdx + 2 >= n) ? (p2 + (p2 - p1)) : m_points[segIdx + 2];
-        }
-
-        return EvaluateSegmentBarryGoldman(p0, p1, p2, p3, localT, nullptr);
+        return EvaluateSegmentBarryGoldman(p0, p1, p2, p3, localT, nullptr, nullptr);
     }
 
     template <std::floating_point T>
     _Vec3<T> _CatmullRomSpline<T>::EvaluateDerivative(T u) const noexcept
     {
-        if (m_points.size() < 2)
+        constexpr size_t minPointsForSegment = 2;
+        if (m_points.size() < minPointsForSegment)
         {
             return _Vec3<T>::Zero();
         }
 
-        constexpr T zero = static_cast<T>(0);
-        constexpr T one  = static_cast<T>(1);
+        size_t segIdx = 0;
+        T localT = static_cast<T>(0);
+        ResolveSegmentParameter(u, segIdx, localT);
 
-        const size_t segmentCount = GetSegmentCount();
-        const T normalised = m_closed ? WrapUnitParameter(u) : Clamp(u, zero, one);
-        const T scaled = normalised * static_cast<T>(segmentCount);
-        size_t segIdx = static_cast<size_t>(std::floor(scaled));
-        T localT = scaled - static_cast<T>(segIdx);
-        if (segIdx >= segmentCount)
-        {
-            segIdx = segmentCount - 1;
-            localT = one;
-        }
-
-        const size_t n = m_points.size();
         _Vec3<T> p0{};
         _Vec3<T> p1{};
         _Vec3<T> p2{};
         _Vec3<T> p3{};
-
-        if (m_closed)
-        {
-            p0 = m_points[(segIdx + n - 1) % n];
-            p1 = m_points[segIdx];
-            p2 = m_points[(segIdx + 1) % n];
-            p3 = m_points[(segIdx + 2) % n];
-        }
-        else
-        {
-            p1 = m_points[segIdx];
-            p2 = m_points[segIdx + 1];
-            p0 = (segIdx == 0) ? (p1 + (p1 - p2)) : m_points[segIdx - 1];
-            p3 = (segIdx + 2 >= n) ? (p2 + (p2 - p1)) : m_points[segIdx + 2];
-        }
+        ResolveControlQuad(segIdx, p0, p1, p2, p3);
 
         _Vec3<T> derivative{};
-        (void)EvaluateSegmentBarryGoldman(p0, p1, p2, p3, localT, &derivative);
-        return derivative * static_cast<T>(segmentCount);
+        (void)EvaluateSegmentBarryGoldman(p0, p1, p2, p3, localT, &derivative, nullptr);
+        return derivative * static_cast<T>(GetSegmentCount());
+    }
+
+    template <std::floating_point T>
+    _Vec3<T> _CatmullRomSpline<T>::EvaluateSecondDerivative(T u) const noexcept
+    {
+        constexpr size_t minPointsForSegment = 2;
+        if (m_points.size() < minPointsForSegment)
+        {
+            return _Vec3<T>::Zero();
+        }
+
+        size_t segIdx = 0;
+        T localT = static_cast<T>(0);
+        ResolveSegmentParameter(u, segIdx, localT);
+
+        _Vec3<T> p0{};
+        _Vec3<T> p1{};
+        _Vec3<T> p2{};
+        _Vec3<T> p3{};
+        ResolveControlQuad(segIdx, p0, p1, p2, p3);
+
+        _Vec3<T> secondDerivative{};
+        (void)EvaluateSegmentBarryGoldman(p0, p1, p2, p3, localT, nullptr, &secondDerivative);
+        const T scale = static_cast<T>(GetSegmentCount());
+        return secondDerivative * (scale * scale);
     }
 
     template <std::floating_point T>
@@ -510,6 +617,8 @@ namespace Sandbox3D::Maths
     T _CatmullRomSpline<T>::ComputeArcLength(uint32_t subdivisionsPerSegment) const noexcept
     {
         constexpr T zero = static_cast<T>(0);
+        constexpr T half = static_cast<T>(0.5);
+
         const size_t segmentCount = GetSegmentCount();
         if (segmentCount == 0)
         {
@@ -517,16 +626,31 @@ namespace Sandbox3D::Maths
         }
 
         const uint32_t safeSubdivisions = std::max(1u, subdivisionsPerSegment);
-        const size_t totalSteps = segmentCount * static_cast<size_t>(safeSubdivisions);
-        const T invSteps = static_cast<T>(1) / static_cast<T>(totalSteps);
+        const T subIntervalWidth = static_cast<T>(1) / static_cast<T>(safeSubdivisions);
+        const T halfWidth = half * subIntervalWidth;
 
         T totalLength = zero;
-        _Vec3<T> previousPoint = Evaluate(zero);
-        for (size_t step = 1; step <= totalSteps; ++step)
+        for (size_t segIdx = 0; segIdx < segmentCount; ++segIdx)
         {
-            const _Vec3<T> currentPoint = Evaluate(static_cast<T>(step) * invSteps);
-            totalLength += (currentPoint - previousPoint).Length();
-            previousPoint = currentPoint;
+            _Vec3<T> p0{};
+            _Vec3<T> p1{};
+            _Vec3<T> p2{};
+            _Vec3<T> p3{};
+            ResolveControlQuad(segIdx, p0, p1, p2, p3);
+
+            for (uint32_t sub = 0; sub < safeSubdivisions; ++sub)
+            {
+                const T subMidpoint = (static_cast<T>(sub) + half) * subIntervalWidth;
+                T subIntegral = zero;
+                for (size_t q = 0; q < GaussLegendre5<T>::Nodes.size(); ++q)
+                {
+                    const T localT = subMidpoint + halfWidth * GaussLegendre5<T>::Nodes[q];
+                    _Vec3<T> deriv{};
+                    (void)EvaluateSegmentBarryGoldman(p0, p1, p2, p3, localT, &deriv, nullptr);
+                    subIntegral += GaussLegendre5<T>::Weights[q] * deriv.Length();
+                }
+                totalLength += halfWidth * subIntegral;
+            }
         }
         return totalLength;
     }
@@ -546,15 +670,61 @@ namespace Sandbox3D::Maths
             return hermite;
         }
 
+        constexpr T zero = static_cast<T>(0);
+        constexpr T one  = static_cast<T>(1);
+
         hermite.Reserve(n);
-        const T segmentCount = static_cast<T>(GetSegmentCount());
-        const T invCount = static_cast<T>(1) / segmentCount;
+        const size_t segmentCount = GetSegmentCount();
+
         for (size_t i = 0; i < n; ++i)
         {
-            const T u = static_cast<T>(i) * invCount;
-            hermite.AddKnot(m_points[i], EvaluateDerivative(u) * invCount);
+            _Vec3<T> incomingTangent = _Vec3<T>::Zero();
+            _Vec3<T> outgoingTangent = _Vec3<T>::Zero();
+
+            // Incoming tangent comes from the end (localT = 1) of segment (i - 1)
+            if (i > 0 || m_closed)
+            {
+                const size_t prevSegIdx = (i == 0) ? (segmentCount - 1) : (i - 1);
+                _Vec3<T> p0{};
+                _Vec3<T> p1{};
+                _Vec3<T> p2{};
+                _Vec3<T> p3{};
+                ResolveControlQuad(prevSegIdx, p0, p1, p2, p3);
+                (void)EvaluateSegmentBarryGoldman(p0, p1, p2, p3, one, &incomingTangent, nullptr);
+            }
+
+            // Outgoing tangent comes from the start (localT = 0) of segment i
+            if (i < segmentCount)
+            {
+                _Vec3<T> p0{};
+                _Vec3<T> p1{};
+                _Vec3<T> p2{};
+                _Vec3<T> p3{};
+                ResolveControlQuad(i, p0, p1, p2, p3);
+                (void)EvaluateSegmentBarryGoldman(p0, p1, p2, p3, zero, &outgoingTangent, nullptr);
+            }
+            else
+            {
+                outgoingTangent = incomingTangent;
+            }
+
+            if (i == 0 && !m_closed)
+            {
+                incomingTangent = outgoingTangent;
+            }
+
+            hermite.AddKnot(m_points[i], incomingTangent, outgoingTangent);
         }
+
         return hermite;
+    }
+
+    template <std::floating_point T>
+    bool _CatmullRomSpline<T>::operator==(const _CatmullRomSpline& rhs) const noexcept
+    {
+        return m_parameterisation == rhs.m_parameterisation
+            && m_closed == rhs.m_closed
+            && m_points == rhs.m_points;
     }
 
     // Explicit template instantiations
