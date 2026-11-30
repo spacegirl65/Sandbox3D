@@ -5,8 +5,6 @@
 #include "AtmosphereConstants.h"
 #include "Scene.h"
 #include "SpatialGrid.h"
-#include "Terrain/TerrainCollider.h"
-#include "Terrain/TerrainConfig.h"
 #include "UpdateContext.h"
 #include "Maths/MathsCommon.h"
 #include "Renderer/Renderer.h"
@@ -110,12 +108,6 @@ namespace Sandbox3D
         [[nodiscard]] const Engine::SpatialGrid& GetSpatialGrid() const noexcept { return m_spatialGrid; }
         [[nodiscard]] bool IsDebugCellsVisible() const noexcept { return m_showDebugCells; }
 
-        // Landscape terrain inspection accessors
-        [[nodiscard]] std::span<const std::shared_ptr<Engine::Terrain::TerrainObject>> GetTerrains() const noexcept { return m_scene.GetTerrains(); }
-        [[nodiscard]] size_t GetTerrainCount() const noexcept { return m_scene.GetTerrainCount(); }
-        [[nodiscard]] std::shared_ptr<Engine::Terrain::TerrainObject> FindTerrain(std::string_view name) const noexcept { return m_scene.FindTerrain(name); }
-        [[nodiscard]] std::shared_ptr<Engine::Terrain::TerrainObject> GetTerrain() const noexcept { return m_scene.GetTerrain(); }
-
     private:
         // Ephemeris and atmosphere mutators
         void SetSunAzimuth(float azimuthRadians) noexcept;
@@ -135,9 +127,7 @@ namespace Sandbox3D
         void UpdateCameraVectors();
 
         // Spatial partitioning and physics resolution
-        void RebuildSpatialGrid(const Engine::Terrain::TerrainConfig& config, double minY, double maxY);
         void ResolveCollisions(float deltaTime) noexcept;
-        void ResolveBodyTerrainCollision(Engine::Body& body, const Engine::Terrain::TerrainCollider& terrainCollider) noexcept;
         void SetShowDebugCells(bool show) noexcept { m_showDebugCells = show; }
         void ToggleDebugCells() noexcept { m_showDebugCells = !m_showDebugCells; }
 

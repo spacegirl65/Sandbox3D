@@ -9,7 +9,6 @@
 #include "Engine/Character.h"
 #include "Engine/Light.h"
 #include "Engine/Scene.h"
-#include "Engine/Terrain/TerrainObject.h"
 
 #include <imgui.h>
 
@@ -75,9 +74,6 @@ namespace Sandbox3D::Editor
                 Maths::Vec4(1.0f, 1.0f, 1.0f, 1.0f),
                 "Light"
             );
-            break;
-        case CreateObjectKind::TerrainObject:
-            created = context.scene->CreateTerrain(Engine::Terrain::TerrainConfig{}, "Terrain");
             break;
         }
 
@@ -252,23 +248,21 @@ namespace Sandbox3D::Editor
             }
             if (ImGui::BeginMenu("Create Child"))
             {
-                constexpr std::array<SearchableOption, 6> childOptions =
+                constexpr std::array<SearchableOption, 5> childOptions =
                 {{
-                    { "Empty Object",  false },
-                    { "Body",          false },
-                    { "Camera",        false },
-                    { "Character",     false },
-                    { "Light",         false },
-                    { "TerrainObject", false }
+                    { "Empty Object", false },
+                    { "Body",         false },
+                    { "Camera",       false },
+                    { "Character",    false },
+                    { "Light",        false }
                 }};
-                constexpr std::array<CreateObjectKind, 6> childKinds =
+                constexpr std::array<CreateObjectKind, 5> childKinds =
                 {
                     CreateObjectKind::EmptyObject,
                     CreateObjectKind::Body,
                     CreateObjectKind::Camera,
                     CreateObjectKind::Character,
-                    CreateObjectKind::Light,
-                    CreateObjectKind::TerrainObject
+                    CreateObjectKind::Light
                 };
 
                 const int picked = DrawSearchablePickerList("##CreateChildPicker", childOptions, 4, italicFont);

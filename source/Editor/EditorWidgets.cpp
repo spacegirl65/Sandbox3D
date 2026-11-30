@@ -6,7 +6,6 @@
 #include "Engine/Body.h"
 #include "Engine/Camera.h"
 #include "Engine/Light.h"
-#include "Engine/Terrain/TerrainObject.h"
 
 #include <imgui_internal.h>
 
@@ -28,10 +27,6 @@ namespace Sandbox3D::Editor
         if (dynamic_cast<const Engine::Light*>(&object) != nullptr)
         {
             return SceneObjectIcon::Light;
-        }
-        if (dynamic_cast<const Engine::Terrain::TerrainObject*>(&object) != nullptr)
-        {
-            return SceneObjectIcon::Terrain;
         }
         if (dynamic_cast<const Engine::Body*>(&object) != nullptr)
         {

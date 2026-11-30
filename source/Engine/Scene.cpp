@@ -26,13 +26,6 @@ namespace Sandbox3D::Engine
                 m_bodies.push_back(std::move(body));
             }
         }
-        if (auto terrain = std::dynamic_pointer_cast<Terrain::TerrainObject>(object))
-        {
-            if (std::find(m_terrains.begin(), m_terrains.end(), terrain) == m_terrains.end())
-            {
-                m_terrains.push_back(std::move(terrain));
-            }
-        }
         if (auto light = std::dynamic_pointer_cast<Light>(object))
         {
             if (std::find(m_lights.begin(), m_lights.end(), light) == m_lights.end())
@@ -47,14 +40,6 @@ namespace Sandbox3D::Engine
         if (body)
         {
             AddObject(std::move(body));
-        }
-    }
-
-    void Scene::AddTerrain(std::shared_ptr<Terrain::TerrainObject> terrain)
-    {
-        if (terrain)
-        {
-            AddObject(std::move(terrain));
         }
     }
 
@@ -74,23 +59,12 @@ namespace Sandbox3D::Engine
         std::erase_if(m_bodies, [name](const std::shared_ptr<Body>& body) {
             return body && body->GetName() == name;
         });
-        std::erase_if(m_terrains, [name](const std::shared_ptr<Terrain::TerrainObject>& terrain) {
-            return terrain && terrain->GetName() == name;
-        });
         std::erase_if(m_lights, [name](const std::shared_ptr<Light>& light) {
             return light && light->GetName() == name;
         });
-        if (m_terrain && m_terrain->GetName() == name)
-        {
-            m_terrain.reset();
-        }
         if (m_sunLight && m_sunLight->GetName() == name)
         {
             m_sunLight.reset();
-        }
-        if (m_earthBounceLight && m_earthBounceLight->GetName() == name)
-        {
-            m_earthBounceLight.reset();
         }
     }
 
@@ -131,23 +105,12 @@ namespace Sandbox3D::Engine
         std::erase_if(m_bodies, [&shouldRemove](const std::shared_ptr<Body>& body) {
             return body && shouldRemove(body->GetId());
         });
-        std::erase_if(m_terrains, [&shouldRemove](const std::shared_ptr<Terrain::TerrainObject>& terrain) {
-            return terrain && shouldRemove(terrain->GetId());
-        });
         std::erase_if(m_lights, [&shouldRemove](const std::shared_ptr<Light>& light) {
             return light && shouldRemove(light->GetId());
         });
-        if (m_terrain && shouldRemove(m_terrain->GetId()))
-        {
-            m_terrain.reset();
-        }
         if (m_sunLight && shouldRemove(m_sunLight->GetId()))
         {
             m_sunLight.reset();
-        }
-        if (m_earthBounceLight && shouldRemove(m_earthBounceLight->GetId()))
-        {
-            m_earthBounceLight.reset();
         }
     }
 
@@ -157,16 +120,6 @@ namespace Sandbox3D::Engine
     }
 
     void Scene::RemoveBody(uint32_t id)
-    {
-        RemoveObject(id);
-    }
-
-    void Scene::RemoveTerrain(std::string_view name)
-    {
-        RemoveObject(name);
-    }
-
-    void Scene::RemoveTerrain(uint32_t id)
     {
         RemoveObject(id);
     }
@@ -212,18 +165,6 @@ namespace Sandbox3D::Engine
             if (body && body->GetName() == name)
             {
                 return body;
-            }
-        }
-        return nullptr;
-    }
-
-    std::shared_ptr<Terrain::TerrainObject> Scene::FindTerrain(std::string_view name) const noexcept
-    {
-        for (const auto& terrain : m_terrains)
-        {
-            if (terrain && terrain->GetName() == name)
-            {
-                return terrain;
             }
         }
         return nullptr;
@@ -364,17 +305,14 @@ namespace Sandbox3D::Engine
     SceneSnapshot Scene::CaptureSnapshot() const
     {
         SceneSnapshot snapshot;
-        snapshot.name             = m_name;
-        snapshot.objects          = m_objects;
-        snapshot.bodies           = m_bodies;
-        snapshot.terrains         = m_terrains;
-        snapshot.lights           = m_lights;
-        snapshot.camera           = m_camera;
-        snapshot.character        = m_character;
-        snapshot.sunLight         = m_sunLight;
-        snapshot.earthBounceLight = m_earthBounceLight;
-        snapshot.terrain          = m_terrain;
-        snapshot.renderItems      = m_renderItems;
+        snapshot.name        = m_name;
+        snapshot.objects     = m_objects;
+        snapshot.bodies      = m_bodies;
+        snapshot.lights      = m_lights;
+        snapshot.camera      = m_camera;
+        snapshot.character   = m_character;
+        snapshot.sunLight    = m_sunLight;
+        snapshot.renderItems = m_renderItems;
 
         snapshot.objectSnapshots.reserve(m_objects.size());
         for (const auto& obj : m_objects)
@@ -452,17 +390,14 @@ namespace Sandbox3D::Engine
 
     void Scene::RestoreSnapshot(const SceneSnapshot& snapshot)
     {
-        m_name             = snapshot.name;
-        m_objects          = snapshot.objects;
-        m_bodies           = snapshot.bodies;
-        m_terrains         = snapshot.terrains;
-        m_lights           = snapshot.lights;
-        m_camera           = snapshot.camera;
-        m_character        = snapshot.character;
-        m_sunLight         = snapshot.sunLight;
-        m_earthBounceLight = snapshot.earthBounceLight;
-        m_terrain          = snapshot.terrain;
-        m_renderItems      = snapshot.renderItems;
+        m_name        = snapshot.name;
+        m_objects     = snapshot.objects;
+        m_bodies      = snapshot.bodies;
+        m_lights      = snapshot.lights;
+        m_camera      = snapshot.camera;
+        m_character   = snapshot.character;
+        m_sunLight    = snapshot.sunLight;
+        m_renderItems = snapshot.renderItems;
 
         // Clear parent/child links on restored objects before re-establishing the pre-play hierarchy
         for (const auto& entry : snapshot.objectSnapshots)

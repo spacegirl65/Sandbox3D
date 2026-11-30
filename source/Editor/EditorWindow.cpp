@@ -782,21 +782,19 @@ namespace Sandbox3D::Editor
                 ImGui::Separator();
                 if (ImGui::BeginMenu("Create Object", hasScene))
                 {
-                    constexpr std::array<SearchableOption, 5> createOptions =
+                    constexpr std::array<SearchableOption, 4> createOptions =
                     {{
-                        { "Body",          false },
-                        { "Camera",        false },
-                        { "Character",     false },
-                        { "Light",         false },
-                        { "TerrainObject", false }
+                        { "Body",      false },
+                        { "Camera",    false },
+                        { "Character", false },
+                        { "Light",     false }
                     }};
-                    constexpr std::array<CreateObjectKind, 5> createKinds =
+                    constexpr std::array<CreateObjectKind, 4> createKinds =
                     {
                         CreateObjectKind::Body,
                         CreateObjectKind::Camera,
                         CreateObjectKind::Character,
-                        CreateObjectKind::Light,
-                        CreateObjectKind::TerrainObject
+                        CreateObjectKind::Light
                     };
 
                     const int picked = DrawSearchablePickerList("##CreateObjectPicker", createOptions, 4, m_italicFont);

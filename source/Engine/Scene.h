@@ -7,7 +7,6 @@
 #include "Camera.h"
 #include "Character.h"
 #include "Light.h"
-#include "Terrain/TerrainObject.h"
 #include "UpdateContext.h"
 #include "Renderer/RenderItem.h"
 
@@ -77,16 +76,13 @@ namespace Sandbox3D::Engine
     {
         std::string                                          name;
         std::vector<ObjectSnapshot>                          objectSnapshots;
-        std::vector<std::shared_ptr<Base>>                   objects;
-        std::vector<std::shared_ptr<Body>>                   bodies;
-        std::vector<std::shared_ptr<Terrain::TerrainObject>> terrains;
-        std::vector<std::shared_ptr<Light>>                  lights;
-        std::shared_ptr<Camera>                              camera;
-        std::shared_ptr<Character>                           character;
-        std::shared_ptr<Light>                               sunLight;
-        std::shared_ptr<Light>                               earthBounceLight;
-        std::shared_ptr<Terrain::TerrainObject>              terrain;
-        std::vector<Renderer::RenderItem>                    renderItems;
+        std::vector<std::shared_ptr<Base>>  objects;
+        std::vector<std::shared_ptr<Body>>  bodies;
+        std::vector<std::shared_ptr<Light>> lights;
+        std::shared_ptr<Camera>             camera;
+        std::shared_ptr<Character>          character;
+        std::shared_ptr<Light>              sunLight;
+        std::vector<Renderer::RenderItem>   renderItems;
     };
 
     // Represents a 3D scene responsible solely for object creation, storage, lookup, and lifetime management
@@ -176,26 +172,7 @@ namespace Sandbox3D::Engine
         [[nodiscard]] Light* GetSunLight() noexcept { return m_sunLight.get(); }
         [[nodiscard]] const Light* GetSunLight() const noexcept { return m_sunLight.get(); }
         void SetSunLight(std::shared_ptr<Light> sunLight) noexcept { m_sunLight = std::move(sunLight); }
-        [[nodiscard]] Light* GetEarthBounceLight() noexcept { return m_earthBounceLight.get(); }
-        void SetEarthBounceLight(std::shared_ptr<Light> bounceLight) noexcept { m_earthBounceLight = std::move(bounceLight); }
         [[nodiscard]] std::span<const Renderer::GpuLight> GetLightData(const Maths::Vec3D& cameraPosition) const noexcept;
-
-        // Terrain creation, removal, and lookup
-        void AddTerrain(std::shared_ptr<Terrain::TerrainObject> terrain);
-        template<typename... Args>
-        std::shared_ptr<Terrain::TerrainObject> CreateTerrain(Args&&... args)
-        {
-            auto terrain = std::make_shared<Terrain::TerrainObject>(std::forward<Args>(args)...);
-            AddTerrain(terrain);
-            return terrain;
-        }
-        void RemoveTerrain(std::string_view name);
-        void RemoveTerrain(uint32_t id);
-        [[nodiscard]] std::span<const std::shared_ptr<Terrain::TerrainObject>> GetTerrains() const noexcept { return m_terrains; }
-        [[nodiscard]] size_t GetTerrainCount() const noexcept { return m_terrains.size(); }
-        [[nodiscard]] std::shared_ptr<Terrain::TerrainObject> FindTerrain(std::string_view name) const noexcept;
-        [[nodiscard]] std::shared_ptr<Terrain::TerrainObject> GetTerrain() const noexcept { return m_terrain ? m_terrain : (!m_terrains.empty() ? m_terrains.front() : nullptr); }
-        void SetPrimaryTerrain(std::shared_ptr<Terrain::TerrainObject> terrain) noexcept { m_terrain = std::move(terrain); }
 
         // Primary scene entity references
         void SetCamera(std::shared_ptr<Camera> camera) noexcept { m_camera = std::move(camera); }
@@ -211,16 +188,13 @@ namespace Sandbox3D::Engine
         void RestoreSnapshot(const SceneSnapshot& snapshot);
 
     private:
-        std::string                                          m_name;
-        std::vector<std::shared_ptr<Base>>                   m_objects;
-        std::vector<std::shared_ptr<Body>>                   m_bodies;
-        std::vector<std::shared_ptr<Terrain::TerrainObject>> m_terrains;
-        std::vector<std::shared_ptr<Light>>                  m_lights;
-        std::shared_ptr<Camera>                              m_camera;
-        std::shared_ptr<Character>                           m_character;
-        std::shared_ptr<Light>                               m_sunLight;
-        std::shared_ptr<Light>                               m_earthBounceLight;
-        std::shared_ptr<Terrain::TerrainObject>              m_terrain;
+        std::string                        m_name;
+        std::vector<std::shared_ptr<Base>> m_objects;
+        std::vector<std::shared_ptr<Body>> m_bodies;
+        std::vector<std::shared_ptr<Light>> m_lights;
+        std::shared_ptr<Camera>            m_camera;
+        std::shared_ptr<Character>         m_character;
+        std::shared_ptr<Light>             m_sunLight;
 
         std::vector<Renderer::RenderItem>                    m_renderItems;
         mutable std::vector<Renderer::RenderItem>            m_cachedRenderItems;

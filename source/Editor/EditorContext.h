@@ -31,12 +31,11 @@ namespace Sandbox3D::Editor
 
     enum class CreateObjectKind : int
     {
-        EmptyObject   = 0,
-        Body          = 1,
-        Camera        = 2,
-        Character     = 3,
-        Light         = 4,
-        TerrainObject = 5
+        EmptyObject = 0,
+        Body        = 1,
+        Camera      = 2,
+        Character   = 3,
+        Light       = 4
     };
 
     // Shared simulation/selection state passed by reference across editor panels

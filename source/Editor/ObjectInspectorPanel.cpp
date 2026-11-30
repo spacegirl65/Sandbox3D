@@ -10,8 +10,6 @@
 #include "Engine/Light.h"
 #include "Engine/LightChannel.h"
 #include "Engine/Scene.h"
-#include "Engine/Terrain/TerrainCollider.h"
-#include "Engine/Terrain/TerrainObject.h"
 #include "Renderer/Material.h"
 #include "Renderer/Mesh.h"
 #include "Renderer/Texture.h"
@@ -601,8 +599,6 @@ namespace Sandbox3D::Editor
                 return;
             }
 
-            const bool isTerrainBody = (dynamic_cast<const Engine::Terrain::TerrainObject*>(&body) != nullptr);
-
             if (BeginInspectorTable("##BodyTable"))
             {
                 InspectorRow("Velocity");
@@ -628,12 +624,12 @@ namespace Sandbox3D::Editor
                 }
 
                 InspectorRow("Mesh");
-                if (isTerrainBody || !Engine::Assets::IsInitialised())
+                if (!Engine::Assets::IsInitialised())
                 {
                     ImGui::AlignTextToFramePadding();
                     if (const auto* mesh = body.ResolveMesh())
                     {
-                        const char* meshName = mesh->GetName().empty() ? "<Terrain Mesh>" : mesh->GetName().c_str();
+                        const char* meshName = mesh->GetName().empty() ? "<Mesh>" : mesh->GetName().c_str();
                         ImGui::TextDisabled("%s", meshName);
                     }
                     else
@@ -675,12 +671,12 @@ namespace Sandbox3D::Editor
                 }
 
                 InspectorRow("Material");
-                if (isTerrainBody || !Engine::Assets::IsInitialised())
+                if (!Engine::Assets::IsInitialised())
                 {
                     ImGui::AlignTextToFramePadding();
                     if (const auto* material = body.ResolveMaterial())
                     {
-                        const char* matName = material->GetName().empty() ? "<Terrain Material>" : material->GetName().c_str();
+                        const char* matName = material->GetName().empty() ? "<Material>" : material->GetName().c_str();
                         ImGui::TextDisabled("%s", matName);
                     }
                     else
@@ -729,45 +725,37 @@ namespace Sandbox3D::Editor
             {
                 InspectorRow("Type");
                 const std::string_view colliderType = body.GetColliderTypeName();
-                if (body.IsTerrainCollider())
-                {
-                    ImGui::AlignTextToFramePadding();
-                    ImGui::TextUnformatted(colliderType.data(), colliderType.data() + colliderType.size());
-                }
-                else
-                {
-                    const std::string preview(colliderType);
-                    const std::array<SearchableOption, 4> colliderOptions =
-                    {{
-                        { "None",    !body.HasCollider() },
-                        { "Box",     body.IsBoxCollider() },
-                        { "Sphere",  body.IsSphereCollider() },
-                        { "Capsule", body.IsCapsuleCollider() }
-                    }};
+                const std::string preview(colliderType);
+                const std::array<SearchableOption, 4> colliderOptions =
+                {{
+                    { "None",    !body.HasCollider() },
+                    { "Box",     body.IsBoxCollider() },
+                    { "Sphere",  body.IsSphereCollider() },
+                    { "Capsule", body.IsCapsuleCollider() }
+                }};
 
-                    const int picked = DrawSearchableCombo("##ColliderType", preview.c_str(), colliderOptions, 4, italicFont);
-                    if (picked >= 0)
+                const int picked = DrawSearchableCombo("##ColliderType", preview.c_str(), colliderOptions, 4, italicFont);
+                if (picked >= 0)
+                {
+                    const Maths::Vec3D currentOffset = body.HasCollider()
+                        ? body.GetCollider()->GetOffset()
+                        : Maths::Vec3D{ 0.0, 0.0, 0.0 };
+
+                    if (picked == 0)
                     {
-                        const Maths::Vec3D currentOffset = body.HasCollider()
-                            ? body.GetCollider()->GetOffset()
-                            : Maths::Vec3D{ 0.0, 0.0, 0.0 };
-
-                        if (picked == 0)
-                        {
-                            body.RemoveCollider();
-                        }
-                        else if (picked == 1 && !body.IsBoxCollider())
-                        {
-                            body.SetBoxCollider(Maths::Vec3D{ 0.5, 0.5, 0.5 }, currentOffset);
-                        }
-                        else if (picked == 2 && !body.IsSphereCollider())
-                        {
-                            body.SetSphereCollider(0.5, currentOffset);
-                        }
-                        else if (picked == 3 && !body.IsCapsuleCollider())
-                        {
-                            body.SetCapsuleCollider(0.35, 0.70, currentOffset);
-                        }
+                        body.RemoveCollider();
+                    }
+                    else if (picked == 1 && !body.IsBoxCollider())
+                    {
+                        body.SetBoxCollider(Maths::Vec3D{ 0.5, 0.5, 0.5 }, currentOffset);
+                    }
+                    else if (picked == 2 && !body.IsSphereCollider())
+                    {
+                        body.SetSphereCollider(0.5, currentOffset);
+                    }
+                    else if (picked == 3 && !body.IsCapsuleCollider())
+                    {
+                        body.SetCapsuleCollider(0.35, 0.70, currentOffset);
                     }
                 }
 
@@ -831,16 +819,6 @@ namespace Sandbox3D::Editor
                         ImGui::AlignTextToFramePadding();
                         const double totalHeight = capsule->GetTotalHeight();
                         ImGui::TextDisabled(FormatUpTo3Decimals(totalHeight), totalHeight);
-                    }
-                    else if (const auto* terrain = collider->As<Engine::Terrain::TerrainCollider>())
-                    {
-                        InspectorRow("Resolution");
-                        ImGui::AlignTextToFramePadding();
-                        ImGui::TextDisabled("%u x %u", terrain->GetResolutionX(), terrain->GetResolutionZ());
-
-                        InspectorRow("Footprint");
-                        ImGui::AlignTextToFramePadding();
-                        ImGui::TextDisabled("%.1f x %.1f", terrain->GetWidth(), terrain->GetDepth());
                     }
                 }
 
