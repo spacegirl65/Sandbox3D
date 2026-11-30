@@ -183,41 +183,6 @@ namespace Sandbox3D::Renderer
         };
 
         // Initialise combined shader pipelines (1 file per material containing VSMain and PSMain)
-        // Terrain shader (source/Shaders/Terrain.hlsl)
-        Shader terrainVs;
-        Shader terrainPs;
-        constexpr std::string_view terrainPath = "source/Shaders/Terrain.hlsl";
-        if (!tryLoadShaderStage(terrainPath, "VSMain", ShaderStage::Vertex, terrainVs) ||
-            !tryLoadShaderStage(terrainPath, "PSMain", ShaderStage::Pixel, terrainPs))
-        {
-            const std::string terrainSource = std::string(s_embeddedSceneBuffers) + s_embeddedVertexShaderStage + s_embeddedTerrainPixelStage;
-            terrainVs.CompileFromSource(terrainSource, "EmbeddedTerrain.hlsl", "VSMain", ShaderStage::Vertex);
-            terrainPs.CompileFromSource(terrainSource, "EmbeddedTerrain.hlsl", "PSMain", ShaderStage::Pixel);
-        }
-
-        // Initialise primary root signature, Terrain PipelineState, and Depth-Only Pre-Pass PipelineState
-        m_pipelineState.Initialise(
-            device,
-            terrainVs,
-            terrainPs,
-            hdrFormat,
-            DXGI_FORMAT_D32_FLOAT,
-            m_frameBuffer.GetSampleCount(),
-            0,
-            /* depthWrite = */ true,
-            D3D12_COMPARISON_FUNC_GREATER_EQUAL
-        );
-
-        m_depthPipelineState.InitialiseDepthOnly(
-            device,
-            m_pipelineState.GetRootSignature(),
-            terrainVs,
-            DXGI_FORMAT_D32_FLOAT,
-            m_frameBuffer.GetSampleCount(),
-            0,
-            D3D12_COMPARISON_FUNC_GREATER_EQUAL
-        );
-
         // StandardPBR mesh shader (source/Shaders/StandardPBR.hlsl)
         Shader standardVs;
         Shader standardPs;
@@ -230,10 +195,9 @@ namespace Sandbox3D::Renderer
             standardPs.CompileFromSource(standardSource, "EmbeddedStandardPBR.hlsl", "PSMain", ShaderStage::Pixel);
         }
 
-        PipelineState standardPso;
-        standardPso.Initialise(
+        // Initialise primary root signature and StandardPBR PipelineState
+        m_pipelineState.Initialise(
             device,
-            m_pipelineState.GetRootSignature(),
             standardVs,
             standardPs,
             hdrFormat,
@@ -243,7 +207,52 @@ namespace Sandbox3D::Renderer
             /* depthWrite = */ true,
             D3D12_COMPARISON_FUNC_GREATER_EQUAL
         );
-        m_pipelineStates.insert_or_assign("StandardPBR", std::move(standardPso));
+
+        // Depth-only pre-pass vertex shader (source/Shaders/DepthOnlyPass.hlsl)
+        Shader depthOnlyVs;
+        constexpr std::string_view depthOnlyPath = "source/Shaders/DepthOnlyPass.hlsl";
+        if (!tryLoadShaderStage(depthOnlyPath, "VSMain", ShaderStage::Vertex, depthOnlyVs))
+        {
+            const std::string depthOnlySource = std::string(s_embeddedSceneBuffers) + s_embeddedDepthOnlyPassVertexStage;
+            depthOnlyVs.CompileFromSource(depthOnlySource, "EmbeddedDepthOnlyPass.hlsl", "VSMain", ShaderStage::Vertex);
+        }
+
+        m_depthPipelineState.InitialiseDepthOnly(
+            device,
+            m_pipelineState.GetRootSignature(),
+            depthOnlyVs,
+            DXGI_FORMAT_D32_FLOAT,
+            m_frameBuffer.GetSampleCount(),
+            0,
+            D3D12_COMPARISON_FUNC_GREATER_EQUAL
+        );
+
+        // Secondary Terrain shader (source/Shaders/Terrain.hlsl) retained until deprecated
+        Shader terrainVs;
+        Shader terrainPs;
+        constexpr std::string_view terrainPath = "source/Shaders/Terrain.hlsl";
+        if (!tryLoadShaderStage(terrainPath, "VSMain", ShaderStage::Vertex, terrainVs) ||
+            !tryLoadShaderStage(terrainPath, "PSMain", ShaderStage::Pixel, terrainPs))
+        {
+            const std::string terrainSource = std::string(s_embeddedSceneBuffers) + s_embeddedVertexShaderStage + s_embeddedTerrainPixelStage;
+            terrainVs.CompileFromSource(terrainSource, "EmbeddedTerrain.hlsl", "VSMain", ShaderStage::Vertex);
+            terrainPs.CompileFromSource(terrainSource, "EmbeddedTerrain.hlsl", "PSMain", ShaderStage::Pixel);
+        }
+
+        PipelineState terrainPso;
+        terrainPso.Initialise(
+            device,
+            m_pipelineState.GetRootSignature(),
+            terrainVs,
+            terrainPs,
+            hdrFormat,
+            DXGI_FORMAT_D32_FLOAT,
+            m_frameBuffer.GetSampleCount(),
+            0,
+            /* depthWrite = */ true,
+            D3D12_COMPARISON_FUNC_GREATER_EQUAL
+        );
+        m_pipelineStates.insert_or_assign("Terrain", std::move(terrainPso));
 
         // Unlit mesh shader (source/Shaders/Unlit.hlsl)
         Shader unlitVs;
@@ -570,7 +579,7 @@ namespace Sandbox3D::Renderer
 
     PipelineState* Renderer::GetPipelineState(const std::string& shaderName) noexcept
     {
-        if (shaderName == "Terrain")
+        if (shaderName == "StandardPBR")
         {
             return &m_pipelineState;
         }
@@ -587,18 +596,13 @@ namespace Sandbox3D::Renderer
         if (it != m_pipelineStates.end())
         {
             return &it->second;
-        }
-        auto standardIt = m_pipelineStates.find("StandardPBR");
-        if (standardIt != m_pipelineStates.end())
-        {
-            return &standardIt->second;
         }
         return &m_pipelineState;
     }
 
     const PipelineState* Renderer::GetPipelineState(const std::string& shaderName) const noexcept
     {
-        if (shaderName == "Terrain")
+        if (shaderName == "StandardPBR")
         {
             return &m_pipelineState;
         }
@@ -615,11 +619,6 @@ namespace Sandbox3D::Renderer
         if (it != m_pipelineStates.end())
         {
             return &it->second;
-        }
-        auto standardIt = m_pipelineStates.find("StandardPBR");
-        if (standardIt != m_pipelineStates.end())
-        {
-            return &standardIt->second;
         }
         return &m_pipelineState;
     }
