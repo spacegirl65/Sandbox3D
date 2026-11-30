@@ -6,11 +6,13 @@
 #include "Base.h"
 #include "Collider.h"
 #include "LightChannel.h"
+#include "OrbitState.h"
 #include "Renderer/Material.h"
 #include "Renderer/Mesh.h"
 #include "Renderer/RenderItem.h"
 
 #include <memory>
+#include <optional>
 #include <span>
 #include <string_view>
 
@@ -109,6 +111,14 @@ namespace Sandbox3D::Engine
         [[nodiscard]] const Maths::Vec3D& GetVelocity() const noexcept { return m_worldVelocity; }
         void SetVelocity(const Maths::Vec3D& velocity) noexcept { m_worldVelocity = velocity; }
 
+        // Optional pure-data orbital state
+        [[nodiscard]] bool HasOrbitState() const noexcept { return m_orbitState.has_value(); }
+        [[nodiscard]] const std::optional<OrbitState>& GetOrbitState() const noexcept { return m_orbitState; }
+        [[nodiscard]] const OrbitState* TryGetOrbitState() const noexcept { return m_orbitState ? &(*m_orbitState) : nullptr; }
+        [[nodiscard]] OrbitState* GetOrbitStateMutable() noexcept { return m_orbitState ? &(*m_orbitState) : nullptr; }
+        void SetOrbitState(const OrbitState& orbitState) noexcept;
+        void ClearOrbitState() noexcept;
+
         // Ground contact state
         [[nodiscard]] bool IsGrounded() const noexcept { return m_isGrounded; }
         void SetGrounded(bool grounded) noexcept { m_isGrounded = grounded; }
@@ -135,6 +145,7 @@ namespace Sandbox3D::Engine
         mutable Renderer::RenderItem      m_renderItem;
         Maths::Vec3D                      m_worldVelocity{ 0.0, 0.0, 0.0 };
         bool                              m_isGrounded{ false };
+        std::optional<OrbitState>         m_orbitState;
     };
 }
 

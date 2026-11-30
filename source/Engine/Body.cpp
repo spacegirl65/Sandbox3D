@@ -345,6 +345,16 @@ namespace Sandbox3D::Engine
         m_renderItem.lightChannels = channels;
     }
 
+    void Body::SetOrbitState(const OrbitState& orbitState) noexcept
+    {
+        m_orbitState = orbitState;
+    }
+
+    void Body::ClearOrbitState() noexcept
+    {
+        m_orbitState.reset();
+    }
+
     void Body::SynchroniseRenderItem() const noexcept
     {
         m_renderItem.meshHandle     = m_meshHandle;

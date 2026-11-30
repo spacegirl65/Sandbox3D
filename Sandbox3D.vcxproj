@@ -191,6 +191,7 @@
     <ClInclude Include="source\Engine\AssetWatcher.h" />
     <ClInclude Include="source\Engine\Base.h" />
     <ClInclude Include="source\Engine\Body.h" />
+    <ClInclude Include="source\Engine\OrbitState.h" />
     <ClInclude Include="source\Engine\Character.h" />
     <ClInclude Include="source\Engine\Collider.h" />
     <ClInclude Include="source\Engine\Terrain\TerrainCollider.h" />
