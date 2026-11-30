@@ -17,5 +17,8 @@
 #include "Mat3x3.h"
 #include "Mat4x4.h"
 #include "Quat.h"
+#include "StateVector.h"
+#include "OrbitalMechanics.h"
+#include "KeplerianOrbit.h"
 #include "Noise.h"
 
