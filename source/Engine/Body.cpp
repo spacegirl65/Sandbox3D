@@ -249,28 +249,28 @@ namespace Sandbox3D::Engine
     std::shared_ptr<BoxCollider> Body::SetBoxCollider(const Maths::Vec3D& halfExtents, const Maths::Vec3D& offset)
     {
         auto collider = std::make_shared<BoxCollider>(halfExtents, offset);
-        m_collider = collider;
+        SetCollider(collider);
         return collider;
     }
 
     std::shared_ptr<SphereCollider> Body::SetSphereCollider(double radius, const Maths::Vec3D& offset)
     {
         auto collider = std::make_shared<SphereCollider>(radius, offset);
-        m_collider = collider;
+        SetCollider(collider);
         return collider;
     }
 
     std::shared_ptr<CapsuleCollider> Body::SetCapsuleCollider(double radius, double cylinderHeight, const Maths::Vec3D& offset)
     {
         auto collider = std::make_shared<CapsuleCollider>(radius, cylinderHeight, offset);
-        m_collider = collider;
+        SetCollider(collider);
         return collider;
     }
 
     std::shared_ptr<CapsuleCollider> Body::SetCapsuleCollider(const Maths::Vec3D& point0, const Maths::Vec3D& point1, double radius)
     {
         auto collider = std::make_shared<CapsuleCollider>(point0, point1, radius);
-        m_collider = collider;
+        SetCollider(collider);
         return collider;
     }
 
@@ -278,8 +278,9 @@ namespace Sandbox3D::Engine
     {
         if (const Renderer::Mesh* resolvedMesh = ResolveMesh())
         {
-            m_collider = BoxCollider::CreateFromMesh(*resolvedMesh);
-            return m_collider;
+            auto collider = BoxCollider::CreateFromMesh(*resolvedMesh);
+            SetCollider(collider);
+            return collider;
         }
         return nullptr;
     }

@@ -51,29 +51,29 @@ namespace Sandbox3D::Engine
 
         // Visual mesh handle and resolution accessors
         [[nodiscard]] AssetHandle<Renderer::Mesh> GetMeshHandle() const noexcept { return m_meshHandle; }
-        void SetMesh(AssetHandle<Renderer::Mesh> meshHandle) noexcept;
+        virtual void SetMesh(AssetHandle<Renderer::Mesh> meshHandle) noexcept;
         [[nodiscard]] const Renderer::Mesh* ResolveMesh() const noexcept;
         [[nodiscard]] Renderer::Mesh* ResolveMeshMutable() noexcept;
         [[nodiscard]] bool HasMesh() const noexcept { return ResolveMesh() != nullptr; }
         [[nodiscard]] std::shared_ptr<Renderer::Mesh> GetCustomMesh() const noexcept { return m_mesh; }
         [[nodiscard]] std::shared_ptr<Renderer::Mesh> GetMesh() const noexcept { return m_mesh; }
-        void SetMesh(std::shared_ptr<Renderer::Mesh> mesh);
+        virtual void SetMesh(std::shared_ptr<Renderer::Mesh> mesh);
 
         // Material handle and resolution accessors
         [[nodiscard]] AssetHandle<Material> GetMaterialHandle() const noexcept { return m_materialHandle; }
-        void SetMaterial(AssetHandle<Material> materialHandle) noexcept;
+        virtual void SetMaterial(AssetHandle<Material> materialHandle) noexcept;
         [[nodiscard]] const Material* ResolveMaterial() const noexcept;
         [[nodiscard]] Material* ResolveMaterialMutable() noexcept;
         [[nodiscard]] bool HasMaterial() const noexcept { return ResolveMaterial() != nullptr; }
         [[nodiscard]] std::shared_ptr<Material> GetCustomMaterial() const noexcept { return m_material; }
         [[nodiscard]] std::shared_ptr<Material> GetMaterial() const noexcept { return m_material; }
-        void SetMaterial(std::shared_ptr<Material> material);
+        virtual void SetMaterial(std::shared_ptr<Material> material);
 
         // Spatial collider access & configuration
         [[nodiscard]] bool HasCollider() const noexcept { return m_collider != nullptr; }
         [[nodiscard]] std::shared_ptr<Collider> GetCollider() const noexcept { return m_collider; }
-        void SetCollider(std::shared_ptr<Collider> collider);
-        void RemoveCollider() noexcept;
+        virtual void SetCollider(std::shared_ptr<Collider> collider);
+        virtual void RemoveCollider() noexcept;
 
         // Spatial collider type queries via member properties
         [[nodiscard]] std::string_view GetColliderTypeName() const noexcept { return m_collider ? m_collider->GetTypeName() : "None"; }
@@ -104,12 +104,12 @@ namespace Sandbox3D::Engine
         // Spatial & collision query interface
         [[nodiscard]] bool Intersects(const Body& other) const noexcept;
         [[nodiscard]] bool Intersects(const Maths::RayD& ray, double* outDistance = nullptr) const noexcept;
-        [[nodiscard]] Maths::BoundingBoxD GetWorldBoundingBox() const noexcept;
-        [[nodiscard]] Maths::BoundingSphereD GetWorldBoundingSphere() const noexcept;
+        [[nodiscard]] virtual Maths::BoundingBoxD GetWorldBoundingBox() const noexcept;
+        [[nodiscard]] virtual Maths::BoundingSphereD GetWorldBoundingSphere() const noexcept;
 
         // Kinematics and world velocity (Vec3)
         [[nodiscard]] const Maths::Vec3D& GetVelocity() const noexcept { return m_worldVelocity; }
-        void SetVelocity(const Maths::Vec3D& velocity) noexcept { m_worldVelocity = velocity; }
+        virtual void SetVelocity(const Maths::Vec3D& velocity) noexcept { m_worldVelocity = velocity; }
 
         // Optional pure-data orbital state
         [[nodiscard]] bool HasOrbitState() const noexcept { return m_orbitState.has_value(); }
@@ -125,7 +125,7 @@ namespace Sandbox3D::Engine
 
         // Lighting channel configuration
         [[nodiscard]] uint32_t GetLightChannels() const noexcept { return m_lightChannels; }
-        void SetLightChannels(uint32_t channels) noexcept;
+        virtual void SetLightChannels(uint32_t channels) noexcept;
 
         // Renderable query interface overrides
         [[nodiscard]] bool IsRenderable() const noexcept override { return HasMesh(); }

@@ -49,6 +49,7 @@ namespace Sandbox3D::Engine
     {
         m_cells.clear();
         m_entityLocations.clear();
+        m_staticEntityIds.clear();
     }
 
     CellCoord SpatialGrid::GetCellCoord(const Vec3D& worldPosition, uint32_t level) const noexcept
@@ -73,13 +74,36 @@ namespace Sandbox3D::Engine
             return;
         }
 
+        const uint32_t id = entity->GetId();
+        RemoveEntity(id);
+
         const CellCoord coord = GetCellCoord(position);
         auto cell = GetOrCreateCell(coord);
         cell->AddEntity(entity);
-        m_entityLocations[entity->GetId()] = coord;
+        m_entityLocations[id] = coord;
+        if (entity->IsStatic())
+        {
+            m_staticEntityIds.insert(id);
+        }
     }
 
     void SpatialGrid::UpdateEntity(const std::shared_ptr<Base>& entity, const Vec3D& position)
+    {
+        if (!entity)
+        {
+            return;
+        }
+
+        // Static entities remain pinned to their inserted cell during simulation ticks
+        if (m_staticEntityIds.contains(entity->GetId()))
+        {
+            return;
+        }
+
+        RelocateEntity(entity, position);
+    }
+
+    void SpatialGrid::RelocateEntity(const std::shared_ptr<Base>& entity, const Vec3D& position)
     {
         if (!entity)
         {
@@ -106,6 +130,14 @@ namespace Sandbox3D::Engine
         auto newCell = GetOrCreateCell(newCoord);
         newCell->AddEntity(entity);
         m_entityLocations[id] = newCoord;
+        if (entity->IsStatic())
+        {
+            m_staticEntityIds.insert(id);
+        }
+        else
+        {
+            m_staticEntityIds.erase(id);
+        }
     }
 
     void SpatialGrid::RemoveEntity(uint32_t entityId)
@@ -119,6 +151,7 @@ namespace Sandbox3D::Engine
             }
             m_entityLocations.erase(it);
         }
+        m_staticEntityIds.erase(entityId);
     }
 
     void SpatialGrid::QueryFrustum(

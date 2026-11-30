@@ -9,6 +9,7 @@
 
 #include <memory>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace Sandbox3D::Engine
@@ -45,10 +46,14 @@ namespace Sandbox3D::Engine
         [[nodiscard]] BoundingBoxD GetCellBounds(const CellCoord& coord) const noexcept;
         [[nodiscard]] Vec3D GetCellCenter(const CellCoord& coord) const noexcept;
 
-        // Entity spatial indexing and migration
+        // Entity spatial indexing and migration (static entities bypass per-tick migration unless explicitly relocated)
         void InsertEntity(const std::shared_ptr<Base>& entity, const Vec3D& position);
         void UpdateEntity(const std::shared_ptr<Base>& entity, const Vec3D& position);
+        void RelocateEntity(const std::shared_ptr<Base>& entity, const Vec3D& position);
         void RemoveEntity(uint32_t entityId);
+        [[nodiscard]] bool IsStaticEntity(uint32_t entityId) const noexcept { return m_staticEntityIds.contains(entityId); }
+        [[nodiscard]] size_t GetStaticEntityCount() const noexcept { return m_staticEntityIds.size(); }
+        [[nodiscard]] size_t GetDynamicEntityCount() const noexcept { return m_entityLocations.size() >= m_staticEntityIds.size() ? (m_entityLocations.size() - m_staticEntityIds.size()) : 0u; }
         [[nodiscard]] const std::unordered_map<uint32_t, CellCoord>& GetEntityLocations() const noexcept { return m_entityLocations; }
 
         // Spatial queries
@@ -86,5 +91,6 @@ namespace Sandbox3D::Engine
         double                                                     m_baseCellSize{ 500.0 };
         std::unordered_map<CellCoord, std::shared_ptr<SpatialCell>> m_cells;
         std::unordered_map<uint32_t, CellCoord>                    m_entityLocations;
+        std::unordered_set<uint32_t>                               m_staticEntityIds;
     };
 }

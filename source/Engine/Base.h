@@ -45,6 +45,7 @@ namespace Sandbox3D::Engine
         // Simulation lifecycle & enablement
         [[nodiscard]] bool IsActive() const noexcept { return m_isActive; }
         void SetActive(bool active) noexcept { m_isActive = active; }
+        [[nodiscard]] virtual bool IsStatic() const noexcept { return false; }
 
         // Dual-tier 64-bit spatial coordinate and transformation state
         [[nodiscard]] virtual Maths::Vec3D GetPosition() const noexcept { return m_worldMatrix.GetTranslation(); }

@@ -28,22 +28,49 @@ namespace Sandbox3D::Engine
 
     void SpatialCell::AddEntity(std::shared_ptr<Base> entity)
     {
-        if (entity)
+        if (!entity)
         {
-            m_entities.push_back(std::move(entity));
+            return;
         }
+
+        const uint32_t id = entity->GetId();
+        const bool alreadyPresent = std::any_of(m_entities.begin(), m_entities.end(), [id](const std::shared_ptr<Base>& existing) {
+            return existing && existing->GetId() == id;
+        });
+        if (alreadyPresent)
+        {
+            return;
+        }
+
+        if (entity->IsStatic())
+        {
+            ++m_staticEntityCount;
+        }
+        m_entities.push_back(std::move(entity));
     }
 
     void SpatialCell::RemoveEntity(uint32_t id)
     {
-        std::erase_if(m_entities, [id](const std::shared_ptr<Base>& entity) {
-            return entity && entity->GetId() == id;
+        size_t removedStatic = 0u;
+        std::erase_if(m_entities, [id, &removedStatic](const std::shared_ptr<Base>& entity) {
+            if (entity && entity->GetId() == id)
+            {
+                if (entity->IsStatic())
+                {
+                    ++removedStatic;
+                }
+                return true;
+            }
+            return false;
         });
+
+        m_staticEntityCount = (m_staticEntityCount >= removedStatic) ? (m_staticEntityCount - removedStatic) : 0u;
     }
 
     void SpatialCell::ClearEntities() noexcept
     {
         m_entities.clear();
+        m_staticEntityCount = 0u;
     }
 
     Mat4x4 SpatialCell::CalculateCameraRelativeWorld(const Vec3D& cameraPosition) const noexcept

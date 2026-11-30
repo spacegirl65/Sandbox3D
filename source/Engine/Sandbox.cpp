@@ -456,6 +456,13 @@ namespace Sandbox3D
         }
 
         m_scene.UpdateObjects(context);
+        for (const auto& dynamicBody : m_scene.GetDynamicBodies())
+        {
+            if (dynamicBody && dynamicBody->IsActive())
+            {
+                m_spatialGrid.UpdateEntity(dynamicBody, dynamicBody->GetWorldBoundingBox().GetCenter());
+            }
+        }
         ResolveCollisions(static_cast<float>(dt));
 
         if (auto* activeCamera = GetActiveCamera())
@@ -468,21 +475,30 @@ namespace Sandbox3D
     void Sandbox::ResolveCollisions([[maybe_unused]] float deltaTime) noexcept
     {
         const auto bodies = m_scene.GetBodies();
-        if (bodies.empty())
+        const size_t bodyCount = bodies.size();
+        if (bodyCount < 2u)
         {
             return;
         }
 
-        for (const auto& body : bodies)
+        // Test unique unordered pairs and skip static-against-static overlap queries
+        for (size_t i = 0; i < bodyCount; ++i)
         {
+            const auto& body = bodies[i];
             if (!body || !body->IsActive() || !body->HasCollider())
             {
                 continue;
             }
 
-            for (const auto& other : bodies)
+            for (size_t j = i + 1; j < bodyCount; ++j)
             {
-                if (!other || other == body || !other->IsActive() || !other->HasCollider())
+                const auto& other = bodies[j];
+                if (!other || !other->IsActive() || !other->HasCollider())
+                {
+                    continue;
+                }
+
+                if (body->IsStatic() && other->IsStatic())
                 {
                     continue;
                 }

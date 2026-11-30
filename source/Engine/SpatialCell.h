@@ -55,7 +55,10 @@ namespace Sandbox3D::Engine
         void ClearEntities() noexcept;
         [[nodiscard]] std::span<const std::shared_ptr<Base>> GetEntities() const noexcept { return m_entities; }
         [[nodiscard]] size_t GetEntityCount() const noexcept { return m_entities.size(); }
+        [[nodiscard]] size_t GetStaticEntityCount() const noexcept { return m_staticEntityCount; }
+        [[nodiscard]] size_t GetDynamicEntityCount() const noexcept { return m_entities.size() >= m_staticEntityCount ? (m_entities.size() - m_staticEntityCount) : 0u; }
         [[nodiscard]] bool HasEntities() const noexcept { return !m_entities.empty(); }
+        [[nodiscard]] bool HasDynamicEntities() const noexcept { return GetDynamicEntityCount() > 0u; }
 
         // Terrain and spatial occupancy state
         void SetHasTerrain(bool hasTerrain) noexcept { m_hasTerrain = hasTerrain; }
@@ -95,6 +98,7 @@ namespace Sandbox3D::Engine
         std::shared_ptr<Renderer::Mesh>       m_mesh;
         std::shared_ptr<Renderer::Material>   m_material;
         std::vector<std::shared_ptr<Base>>    m_entities;
+        size_t                                m_staticEntityCount{ 0u };
 
         double                                m_distanceToCamera{ 0.0 };
         bool                                  m_isVisible{ false };

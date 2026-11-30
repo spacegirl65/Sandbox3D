@@ -7,6 +7,7 @@
 #include "Camera.h"
 #include "Character.h"
 #include "Light.h"
+#include "StaticBody.h"
 #include "UpdateContext.h"
 #include "Renderer/RenderItem.h"
 
@@ -120,7 +121,7 @@ namespace Sandbox3D::Engine
             return std::dynamic_pointer_cast<T>(FindObject(name));
         }
 
-        // Physical body creation, removal, and lookup
+        // Physical body creation, removal, and lookup (partitioned into static and dynamic sets)
         void AddBody(std::shared_ptr<Body> body);
         template<typename T, typename... Args>
         std::shared_ptr<T> CreateBody(Args&&... args)
@@ -130,15 +131,26 @@ namespace Sandbox3D::Engine
             AddBody(body);
             return body;
         }
+        template<typename... Args>
+        std::shared_ptr<StaticBody> CreateStaticBody(Args&&... args)
+        {
+            auto staticBody = std::make_shared<StaticBody>(std::forward<Args>(args)...);
+            AddBody(staticBody);
+            return staticBody;
+        }
         void RemoveBody(std::string_view name);
         void RemoveBody(uint32_t id);
         [[nodiscard]] std::span<const std::shared_ptr<Body>> GetBodies() const noexcept { return m_bodies; }
+        [[nodiscard]] std::span<const std::shared_ptr<Body>> GetStaticBodies() const noexcept { return m_staticBodies; }
+        [[nodiscard]] std::span<const std::shared_ptr<Body>> GetDynamicBodies() const noexcept { return m_dynamicBodies; }
         [[nodiscard]] std::shared_ptr<Body> FindBody(std::string_view name) const noexcept;
         template<typename T>
         [[nodiscard]] std::shared_ptr<T> FindBody(std::string_view name) const noexcept
         {
             return std::dynamic_pointer_cast<T>(FindBody(name));
         }
+
+        void InvalidateStaticRenderCache() noexcept { m_staticRenderCacheDirty = true; }
 
         // Explicit render item registration and collection
         void AddRenderItem(Renderer::RenderItem item);
@@ -188,15 +200,24 @@ namespace Sandbox3D::Engine
         void RestoreSnapshot(const SceneSnapshot& snapshot);
 
     private:
+        void RebuildBodyPartitions();
+        [[nodiscard]] uint64_t ComputeStaticRenderSignature() const noexcept;
+
+    private:
         std::string                        m_name;
         std::vector<std::shared_ptr<Base>> m_objects;
         std::vector<std::shared_ptr<Body>> m_bodies;
+        std::vector<std::shared_ptr<Body>> m_staticBodies;
+        std::vector<std::shared_ptr<Body>> m_dynamicBodies;
         std::vector<std::shared_ptr<Light>> m_lights;
         std::shared_ptr<Camera>            m_camera;
         std::shared_ptr<Character>         m_character;
         std::shared_ptr<Light>             m_sunLight;
 
         std::vector<Renderer::RenderItem>                    m_renderItems;
+        mutable std::vector<Renderer::RenderItem>            m_cachedStaticRenderItems;
+        mutable uint64_t                                     m_cachedStaticRenderSignature{ 0u };
+        mutable bool                                         m_staticRenderCacheDirty{ true };
         mutable std::vector<Renderer::RenderItem>            m_cachedRenderItems;
         mutable std::vector<Renderer::GpuLight>              m_cachedGpuLights;
     };

@@ -19,10 +19,23 @@ namespace Sandbox3D::Engine
         }
 
         m_objects.push_back(object);
+        if (object->IsStatic())
+        {
+            m_staticRenderCacheDirty = true;
+        }
+
         if (auto body = std::dynamic_pointer_cast<Body>(object))
         {
             if (std::find(m_bodies.begin(), m_bodies.end(), body) == m_bodies.end())
             {
+                if (body->IsStatic())
+                {
+                    m_staticBodies.push_back(body);
+                }
+                else
+                {
+                    m_dynamicBodies.push_back(body);
+                }
                 m_bodies.push_back(std::move(body));
             }
         }
@@ -59,6 +72,8 @@ namespace Sandbox3D::Engine
         std::erase_if(m_bodies, [name](const std::shared_ptr<Body>& body) {
             return body && body->GetName() == name;
         });
+        RebuildBodyPartitions();
+        m_staticRenderCacheDirty = true;
         std::erase_if(m_lights, [name](const std::shared_ptr<Light>& light) {
             return light && light->GetName() == name;
         });
@@ -105,6 +120,8 @@ namespace Sandbox3D::Engine
         std::erase_if(m_bodies, [&shouldRemove](const std::shared_ptr<Body>& body) {
             return body && shouldRemove(body->GetId());
         });
+        RebuildBodyPartitions();
+        m_staticRenderCacheDirty = true;
         std::erase_if(m_lights, [&shouldRemove](const std::shared_ptr<Light>& light) {
             return light && shouldRemove(light->GetId());
         });
@@ -219,9 +236,34 @@ namespace Sandbox3D::Engine
 
     void Scene::CollectRenderItems(std::vector<Renderer::RenderItem>& outItems) const
     {
+        // Refresh cached static entity render items only when static membership, visibility, or transform revisions change
+        const uint64_t currentStaticSig = ComputeStaticRenderSignature();
+        if (m_staticRenderCacheDirty || currentStaticSig != m_cachedStaticRenderSignature)
+        {
+            m_cachedStaticRenderItems.clear();
+            for (const auto& obj : m_objects)
+            {
+                if (obj && obj->IsStatic() && obj->IsActive() && obj->IsRenderable() && obj->IsVisible())
+                {
+                    for (const auto& item : obj->GetRenderItems())
+                    {
+                        if (item.HasMesh() && item.isVisible)
+                        {
+                            m_cachedStaticRenderItems.push_back(item);
+                        }
+                    }
+                }
+            }
+            m_cachedStaticRenderSignature = currentStaticSig;
+            m_staticRenderCacheDirty = false;
+        }
+
+        outItems.insert(outItems.end(), m_cachedStaticRenderItems.begin(), m_cachedStaticRenderItems.end());
+
+        // Collect dynamic entity render items
         for (const auto& obj : m_objects)
         {
-            if (obj && obj->IsActive() && obj->IsRenderable() && obj->IsVisible())
+            if (obj && !obj->IsStatic() && obj->IsActive() && obj->IsRenderable() && obj->IsVisible())
             {
                 for (const auto& item : obj->GetRenderItems())
                 {
@@ -295,10 +337,11 @@ namespace Sandbox3D::Engine
     {
         for (const auto& object : m_objects)
         {
-            if (object && object->IsActive())
+            if (!object || !object->IsActive() || object->IsStatic())
             {
-                object->Update(context);
+                continue;
             }
+            object->Update(context);
         }
     }
 
@@ -513,5 +556,56 @@ namespace Sandbox3D::Engine
                 Base::SetParent(entry.object, entry.parent.lock());
             }
         }
+
+        RebuildBodyPartitions();
+        m_staticRenderCacheDirty = true;
+    }
+
+    void Scene::RebuildBodyPartitions()
+    {
+        m_staticBodies.clear();
+        m_dynamicBodies.clear();
+        for (const auto& body : m_bodies)
+        {
+            if (!body)
+            {
+                continue;
+            }
+            if (body->IsStatic())
+            {
+                m_staticBodies.push_back(body);
+            }
+            else
+            {
+                m_dynamicBodies.push_back(body);
+            }
+        }
+    }
+
+    uint64_t Scene::ComputeStaticRenderSignature() const noexcept
+    {
+        constexpr uint64_t fnvOffsetBasis = 14695981039346656037ull;
+        constexpr uint64_t fnvPrime       = 1099511628211ull;
+
+        uint64_t hash = fnvOffsetBasis;
+        for (const auto& obj : m_objects)
+        {
+            if (!obj || !obj->IsStatic())
+            {
+                continue;
+            }
+
+            hash = (hash ^ static_cast<uint64_t>(obj->GetId())) * fnvPrime;
+            const uint64_t stateFlags = (obj->IsActive() ? 1ull : 0ull)
+                                      | (obj->IsVisible() ? 2ull : 0ull)
+                                      | (obj->IsRenderable() ? 4ull : 0ull);
+            hash = (hash ^ stateFlags) * fnvPrime;
+
+            if (const auto* staticBody = dynamic_cast<const StaticBody*>(obj.get()))
+            {
+                hash = (hash ^ staticBody->GetStaticStateRevision()) * fnvPrime;
+            }
+        }
+        return hash;
     }
 }
