@@ -136,6 +136,15 @@
     <ClInclude Include="source\Maths\Quat.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="source\Maths\StateVector.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="source\Maths\OrbitalMechanics.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="source\Maths\KeplerianOrbit.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="source\Maths\Maths.h">
       <Filter>Header Files</Filter>
     </ClInclude>
@@ -279,6 +288,15 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="source\Maths\Quat.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="source\Maths\StateVector.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="source\Maths\OrbitalMechanics.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="source\Maths\KeplerianOrbit.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="source\Maths\BoundingCapsule.cpp">
