@@ -15,36 +15,42 @@ namespace Sandbox3D::Engine
     using Maths::QuatD;
 
     Character::Character(std::string_view name)
-        : Body(name)
+        : RigidBody(name)
         , m_camera(std::make_unique<Camera>(std::string(name) + "EyeCamera"))
     {
         constexpr double colliderRadius    = 0.35;
         constexpr double colliderCylHeight = 1.07;
         const Vec3D colliderOffset(0.0, 0.885, 0.0);
+        SetMass(DefaultCharacterMassKg);
+        SetLockRotation(true);
         SetCapsuleCollider(colliderRadius, colliderCylHeight, colliderOffset);
 
         SynchroniseTransforms();
     }
 
     Character::Character(AssetHandle<Renderer::Mesh> meshHandle, std::string_view name)
-        : Body(meshHandle, name)
+        : RigidBody(meshHandle, name)
         , m_camera(std::make_unique<Camera>(std::string(name) + "EyeCamera"))
     {
         constexpr double colliderRadius    = 0.35;
         constexpr double colliderCylHeight = 1.07;
         const Vec3D colliderOffset(0.0, 0.885, 0.0);
+        SetMass(DefaultCharacterMassKg);
+        SetLockRotation(true);
         SetCapsuleCollider(colliderRadius, colliderCylHeight, colliderOffset);
 
         SynchroniseTransforms();
     }
 
     Character::Character(std::shared_ptr<Renderer::Mesh> mesh, std::string_view name)
-        : Body(std::move(mesh), name)
+        : RigidBody(std::move(mesh), name)
         , m_camera(std::make_unique<Camera>(std::string(name) + "EyeCamera"))
     {
         constexpr double colliderRadius    = 0.35;
         constexpr double colliderCylHeight = 1.07;
         const Vec3D colliderOffset(0.0, 0.885, 0.0);
+        SetMass(DefaultCharacterMassKg);
+        SetLockRotation(true);
         SetCapsuleCollider(colliderRadius, colliderCylHeight, colliderOffset);
 
         SynchroniseTransforms();
@@ -52,16 +58,7 @@ namespace Sandbox3D::Engine
 
     void Character::Update(float deltaTime)
     {
-        /*
-        const double dt = static_cast<double>(deltaTime);
-        if (dt > 0.0)
-        {
-            // Apply Earth gravity (9.80655 m/s^2) in the negative Y axis direction
-            m_worldVelocity.y -= EarthGravity * dt;
-        }
-        */
-
-        Body::Update(deltaTime);
+        RigidBody::Update(deltaTime);
         SynchroniseTransforms();
     }
 
@@ -139,13 +136,13 @@ namespace Sandbox3D::Engine
 
     void Character::SetPosition(const Vec3D& position)
     {
-        Body::SetPosition(position);
+        RigidBody::SetPosition(position);
         SynchroniseTransforms();
     }
 
     void Character::SetWorldMatrix(const Mat4x4D& worldMatrix)
     {
-        Body::SetWorldMatrix(worldMatrix);
+        RigidBody::SetWorldMatrix(worldMatrix);
         m_yaw = worldMatrix.GetEulerAngles().y;
 
         const Vec3D headPivotWorld = GetPosition() + Vec3D(0.0, m_headPivotHeight, 0.0);
@@ -257,10 +254,10 @@ namespace Sandbox3D::Engine
     {
         const Vec3D pos = GetPosition();
 
-        // Evaluate body rotation from yaw via quaternion and compose into world matrix for whole mesh / body
+        // Evaluate body rotation from yaw via quaternion and compose into world matrix while preserving rigid-body scale
         const QuatD bodyQuat = QuatD::FromAxisAngle(Vec3D::Up(), m_yaw);
-        m_worldMatrix = bodyQuat.ToRotationMatrix4x4();
-        m_worldMatrix.SetTranslation(pos);
+        m_orientation = bodyQuat;
+        SynchroniseWorldMatrixFromOrientation(pos);
         SynchroniseRenderItem();
 
         // Compound local head pitch and body yaw rotations via quaternion product for head transform

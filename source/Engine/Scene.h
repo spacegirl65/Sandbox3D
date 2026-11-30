@@ -7,6 +7,7 @@
 #include "Camera.h"
 #include "Character.h"
 #include "Light.h"
+#include "RigidBody.h"
 #include "StaticBody.h"
 #include "UpdateContext.h"
 #include "Renderer/RenderItem.h"
@@ -40,6 +41,17 @@ namespace Sandbox3D::Engine
         uint32_t                         lightChannels{ LightChannel::Default };
         Maths::Vec3D                     velocity{ 0.0, 0.0, 0.0 };
         bool                             isGrounded{ false };
+
+        bool                             hasRigidBody{ false };
+        double                           mass{ RigidBody::DefaultMassKg };
+        Maths::Mat3x3D                   localInertiaTensor{ Maths::Mat3x3D::Identity() };
+        Maths::Vec3D                     centerOfMassOffset{ 0.0, 0.0, 0.0 };
+        Maths::Vec3D                     angularVelocity{ 0.0, 0.0, 0.0 };
+        double                           linearDamping{ 0.0 };
+        double                           angularDamping{ 0.0 };
+        bool                             isKinematic{ false };
+        bool                             lockRotation{ false };
+        bool                             autoComputeInertia{ true };
 
         bool                             hasCharacter{ false };
         double                           headPivotHeight{ 0.0 };

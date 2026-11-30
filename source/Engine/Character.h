@@ -2,9 +2,10 @@
 
 #pragma once
 
-#include "Body.h"
 #include "Camera.h"
 #include "Maths/MathsCommon.h"
+#include "Maths/PhysicalConstants.h"
+#include "RigidBody.h"
 #include <memory>
 #include <numbers>
 #include <string_view>
@@ -12,11 +13,12 @@
 namespace Sandbox3D::Engine
 {
     // Character simulation entity representing the player in the 3D world
-    class Character : public Body
+    class Character : public RigidBody
     {
     public:
-        // Physical constants: standard acceleration due to Earth gravity in m/s^2
-        static constexpr double EarthGravity     = 9.80655;
+        // Standard physical constants for suited astronaut locomotion
+        static constexpr double EarthGravity           = Maths::PhysicalConstants::StandardEarthGravity;
+        static constexpr double DefaultCharacterMassKg = 80.0;
         static constexpr double MinPitch         = -Maths::DegToRad<double> * 89.9;
         static constexpr double MaxPitch         =  Maths::DegToRad<double> * 60.0;
         static constexpr double WalkSpeed        = 5.0;

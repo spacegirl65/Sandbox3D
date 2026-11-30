@@ -386,6 +386,20 @@ namespace Sandbox3D::Engine
                 entry.isGrounded     = body->IsGrounded();
             }
 
+            if (const auto* rigidBody = dynamic_cast<const RigidBody*>(obj.get()))
+            {
+                entry.hasRigidBody       = true;
+                entry.mass               = rigidBody->GetMass();
+                entry.localInertiaTensor = rigidBody->GetLocalInertiaTensor();
+                entry.centerOfMassOffset = rigidBody->GetCenterOfMassOffset();
+                entry.angularVelocity    = rigidBody->GetAngularVelocity();
+                entry.linearDamping      = rigidBody->GetLinearDamping();
+                entry.angularDamping     = rigidBody->GetAngularDamping();
+                entry.isKinematic        = rigidBody->IsKinematic();
+                entry.lockRotation       = rigidBody->IsRotationLocked();
+                entry.autoComputeInertia = rigidBody->IsAutoComputeInertiaEnabled();
+            }
+
             if (const auto* character = dynamic_cast<const Character*>(obj.get()))
             {
                 entry.hasCharacter    = true;
@@ -501,6 +515,29 @@ namespace Sandbox3D::Engine
                     body->SetLightChannels(entry.lightChannels);
                     body->SetVelocity(entry.velocity);
                     body->SetGrounded(entry.isGrounded);
+                }
+            }
+
+            if (entry.hasRigidBody)
+            {
+                if (auto* rigidBody = dynamic_cast<RigidBody*>(entry.object.get()))
+                {
+                    rigidBody->ClearAccumulators();
+                    rigidBody->SetMass(entry.mass);
+                    if (entry.autoComputeInertia)
+                    {
+                        rigidBody->SetAutoComputeInertia(true);
+                    }
+                    else
+                    {
+                        rigidBody->SetLocalInertiaTensor(entry.localInertiaTensor);
+                    }
+                    rigidBody->SetCenterOfMassOffset(entry.centerOfMassOffset);
+                    rigidBody->SetAngularVelocity(entry.angularVelocity);
+                    rigidBody->SetLinearDamping(entry.linearDamping);
+                    rigidBody->SetAngularDamping(entry.angularDamping);
+                    rigidBody->SetKinematic(entry.isKinematic);
+                    rigidBody->SetLockRotation(entry.lockRotation);
                 }
             }
 
