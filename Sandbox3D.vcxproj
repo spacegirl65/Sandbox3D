@@ -249,6 +249,8 @@
     <ClInclude Include="source\Maths\Mat3x3.h" />
     <ClInclude Include="source\Maths\Mat4x4.h" />
     <ClInclude Include="source\Maths\Quat.h" />
+    <ClInclude Include="source\Maths\StateVector.h" />
+    <ClInclude Include="source\Maths\OrbitalMechanics.h" />
     <ClInclude Include="source\Maths\Maths.h" />
     <ClInclude Include="source\Maths\Noise.h" />
     <ClInclude Include="source\resource.h" />
