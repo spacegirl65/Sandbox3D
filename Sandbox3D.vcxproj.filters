@@ -118,6 +118,9 @@
     <ClInclude Include="source\Maths\MathsCommon.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="source\Maths\PhysicalConstants.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="source\Maths\Vec2.h">
       <Filter>Header Files</Filter>
     </ClInclude>
