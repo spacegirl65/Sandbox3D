@@ -70,6 +70,18 @@ namespace Sandbox3D::Maths
         return ((h & 1) ? -u : u) + ((h & 2) ? -v : v);
     }
 
+    float Noise::Grad4D(uint8_t hash, float x, float y, float z, float w) noexcept
+    {
+        // 32 uniform 4D edge-midpoint gradients on the 4-hypercube (Gustavson)
+        const int h = hash & 31;
+        const float a = (y < z) ? 0.0f : 0.0f;
+        (void)a;
+        const float u = (h < 24) ? x : y;
+        const float v = (h < 16) ? y : z;
+        const float s = (h < 8)  ? z : w;
+        return ((h & 1) ? -u : u) + ((h & 2) ? -v : v) + ((h & 4) ? -s : s);
+    }
+
     uint32_t Noise::HashCoords(int64_t x, int64_t y) const noexcept
     {
         const uint32_t ux = static_cast<uint32_t>(x ^ (x >> 32));
@@ -420,6 +432,261 @@ namespace Sandbox3D::Maths
         }
 
         return 32.0f * (n0 + n1 + n2 + n3);
+    }
+
+    float Noise::Simplex(double x, double y, double z) const noexcept
+    {
+        constexpr double F3 = 1.0 / 3.0;
+        constexpr double G3 = 1.0 / 6.0;
+
+        const double s = (x + y + z) * F3;
+        const int64_t i = static_cast<int64_t>(std::floor(x + s));
+        const int64_t j = static_cast<int64_t>(std::floor(y + s));
+        const int64_t k = static_cast<int64_t>(std::floor(z + s));
+
+        const double t = static_cast<double>(i + j + k) * G3;
+        const float x0 = static_cast<float>(x - (static_cast<double>(i) - t));
+        const float y0 = static_cast<float>(y - (static_cast<double>(j) - t));
+        const float z0 = static_cast<float>(z - (static_cast<double>(k) - t));
+
+        int32_t i1, j1, k1;
+        int32_t i2, j2, k2;
+
+        if (x0 >= y0)
+        {
+            if (y0 >= z0)      { i1 = 1; j1 = 0; k1 = 0; i2 = 1; j2 = 1; k2 = 0; }
+            else if (x0 >= z0) { i1 = 1; j1 = 0; k1 = 0; i2 = 1; j2 = 0; k2 = 1; }
+            else               { i1 = 0; j1 = 0; k1 = 1; i2 = 1; j2 = 0; k2 = 1; }
+        }
+        else
+        {
+            if (y0 < z0)       { i1 = 0; j1 = 0; k1 = 1; i2 = 0; j2 = 1; k2 = 1; }
+            else if (x0 < z0)  { i1 = 0; j1 = 1; k1 = 0; i2 = 0; j2 = 1; k2 = 1; }
+            else               { i1 = 0; j1 = 1; k1 = 0; i2 = 1; j2 = 1; k2 = 0; }
+        }
+
+        constexpr float g3f = 1.0f / 6.0f;
+        const float x1 = x0 - static_cast<float>(i1) + g3f;
+        const float y1 = y0 - static_cast<float>(j1) + g3f;
+        const float z1 = z0 - static_cast<float>(k1) + g3f;
+
+        const float x2 = x0 - static_cast<float>(i2) + 2.0f * g3f;
+        const float y2 = y0 - static_cast<float>(j2) + 2.0f * g3f;
+        const float z2 = z0 - static_cast<float>(k2) + 2.0f * g3f;
+
+        const float x3 = x0 - 1.0f + 3.0f * g3f;
+        const float y3 = y0 - 1.0f + 3.0f * g3f;
+        const float z3 = z0 - 1.0f + 3.0f * g3f;
+
+        const int32_t ii = static_cast<int32_t>(i & 255);
+        const int32_t jj = static_cast<int32_t>(j & 255);
+        const int32_t kk = static_cast<int32_t>(k & 255);
+
+        float n0 = 0.0f;
+        float n1 = 0.0f;
+        float n2 = 0.0f;
+        float n3 = 0.0f;
+
+        float t0 = 0.6f - x0 * x0 - y0 * y0 - z0 * z0;
+        if (t0 > 0.0f) { t0 *= t0; n0 = t0 * t0 * Grad3D(m_perm[ii + m_perm[jj + m_perm[kk]]], x0, y0, z0); }
+
+        float t1 = 0.6f - x1 * x1 - y1 * y1 - z1 * z1;
+        if (t1 > 0.0f) { t1 *= t1; n1 = t1 * t1 * Grad3D(m_perm[ii + i1 + m_perm[jj + j1 + m_perm[kk + k1]]], x1, y1, z1); }
+
+        float t2 = 0.6f - x2 * x2 - y2 * y2 - z2 * z2;
+        if (t2 > 0.0f) { t2 *= t2; n2 = t2 * t2 * Grad3D(m_perm[ii + i2 + m_perm[jj + j2 + m_perm[kk + k2]]], x2, y2, z2); }
+
+        float t3 = 0.6f - x3 * x3 - y3 * y3 - z3 * z3;
+        if (t3 > 0.0f) { t3 *= t3; n3 = t3 * t3 * Grad3D(m_perm[ii + 1 + m_perm[jj + 1 + m_perm[kk + 1]]], x3, y3, z3); }
+
+        return 32.0f * (n0 + n1 + n2 + n3);
+    }
+
+    float Noise::Simplex(float x, float y, float z, float w) const noexcept
+    {
+        return Simplex(static_cast<double>(x), static_cast<double>(y), static_cast<double>(z), static_cast<double>(w));
+    }
+
+    float Noise::Simplex(double x, double y, double z, double w) const noexcept
+    {
+        // Skewing and unskewing factors for 4D simplex: F4 = (sqrt(5) - 1) / 4, G4 = (5 - sqrt(5)) / 20
+        constexpr double F4 = 0.309016994374947451;
+        constexpr double G4 = 0.138196601125010515;
+        constexpr float  g4f = static_cast<float>(G4);
+
+        const double s  = (x + y + z + w) * F4;
+        const int64_t i = static_cast<int64_t>(std::floor(x + s));
+        const int64_t j = static_cast<int64_t>(std::floor(y + s));
+        const int64_t k = static_cast<int64_t>(std::floor(z + s));
+        const int64_t l = static_cast<int64_t>(std::floor(w + s));
+
+        const double t  = static_cast<double>(i + j + k + l) * G4;
+        const float x0 = static_cast<float>(x - (static_cast<double>(i) - t));
+        const float y0 = static_cast<float>(y - (static_cast<double>(j) - t));
+        const float z0 = static_cast<float>(z - (static_cast<double>(k) - t));
+        const float w0 = static_cast<float>(w - (static_cast<double>(l) - t));
+
+        // Rank-order (x0, y0, z0, w0) to determine the 4D simplex traversal path
+        int32_t rankX = 0;
+        int32_t rankY = 0;
+        int32_t rankZ = 0;
+        int32_t rankW = 0;
+
+        if (x0 > y0) { ++rankX; } else { ++rankY; }
+        if (x0 > z0) { ++rankX; } else { ++rankZ; }
+        if (x0 > w0) { ++rankX; } else { ++rankW; }
+        if (y0 > z0) { ++rankY; } else { ++rankZ; }
+        if (y0 > w0) { ++rankY; } else { ++rankW; }
+        if (z0 > w0) { ++rankZ; } else { ++rankW; }
+
+        const int32_t i1 = (rankX >= 3) ? 1 : 0;
+        const int32_t j1 = (rankY >= 3) ? 1 : 0;
+        const int32_t k1 = (rankZ >= 3) ? 1 : 0;
+        const int32_t l1 = (rankW >= 3) ? 1 : 0;
+
+        const int32_t i2 = (rankX >= 2) ? 1 : 0;
+        const int32_t j2 = (rankY >= 2) ? 1 : 0;
+        const int32_t k2 = (rankZ >= 2) ? 1 : 0;
+        const int32_t l2 = (rankW >= 2) ? 1 : 0;
+
+        const int32_t i3 = (rankX >= 1) ? 1 : 0;
+        const int32_t j3 = (rankY >= 1) ? 1 : 0;
+        const int32_t k3 = (rankZ >= 1) ? 1 : 0;
+        const int32_t l3 = (rankW >= 1) ? 1 : 0;
+
+        const float x1 = x0 - static_cast<float>(i1) + g4f;
+        const float y1 = y0 - static_cast<float>(j1) + g4f;
+        const float z1 = z0 - static_cast<float>(k1) + g4f;
+        const float w1 = w0 - static_cast<float>(l1) + g4f;
+
+        const float x2 = x0 - static_cast<float>(i2) + 2.0f * g4f;
+        const float y2 = y0 - static_cast<float>(j2) + 2.0f * g4f;
+        const float z2 = z0 - static_cast<float>(k2) + 2.0f * g4f;
+        const float w2 = w0 - static_cast<float>(l2) + 2.0f * g4f;
+
+        const float x3 = x0 - static_cast<float>(i3) + 3.0f * g4f;
+        const float y3 = y0 - static_cast<float>(j3) + 3.0f * g4f;
+        const float z3 = z0 - static_cast<float>(k3) + 3.0f * g4f;
+        const float w3 = w0 - static_cast<float>(l3) + 3.0f * g4f;
+
+        const float x4 = x0 - 1.0f + 4.0f * g4f;
+        const float y4 = y0 - 1.0f + 4.0f * g4f;
+        const float z4 = z0 - 1.0f + 4.0f * g4f;
+        const float w4 = w0 - 1.0f + 4.0f * g4f;
+
+        const int32_t ii = static_cast<int32_t>(i & 255);
+        const int32_t jj = static_cast<int32_t>(j & 255);
+        const int32_t kk = static_cast<int32_t>(k & 255);
+        const int32_t ll = static_cast<int32_t>(l & 255);
+
+        float n0 = 0.0f;
+        float n1 = 0.0f;
+        float n2 = 0.0f;
+        float n3 = 0.0f;
+        float n4 = 0.0f;
+
+        float t0 = 0.6f - x0 * x0 - y0 * y0 - z0 * z0 - w0 * w0;
+        if (t0 > 0.0f)
+        {
+            t0 *= t0;
+            n0 = t0 * t0 * Grad4D(m_perm[ii + m_perm[jj + m_perm[kk + m_perm[ll]]]], x0, y0, z0, w0);
+        }
+
+        float t1 = 0.6f - x1 * x1 - y1 * y1 - z1 * z1 - w1 * w1;
+        if (t1 > 0.0f)
+        {
+            t1 *= t1;
+            n1 = t1 * t1 * Grad4D(m_perm[ii + i1 + m_perm[jj + j1 + m_perm[kk + k1 + m_perm[ll + l1]]]], x1, y1, z1, w1);
+        }
+
+        float t2 = 0.6f - x2 * x2 - y2 * y2 - z2 * z2 - w2 * w2;
+        if (t2 > 0.0f)
+        {
+            t2 *= t2;
+            n2 = t2 * t2 * Grad4D(m_perm[ii + i2 + m_perm[jj + j2 + m_perm[kk + k2 + m_perm[ll + l2]]]], x2, y2, z2, w2);
+        }
+
+        float t3 = 0.6f - x3 * x3 - y3 * y3 - z3 * z3 - w3 * w3;
+        if (t3 > 0.0f)
+        {
+            t3 *= t3;
+            n3 = t3 * t3 * Grad4D(m_perm[ii + i3 + m_perm[jj + j3 + m_perm[kk + k3 + m_perm[ll + l3]]]], x3, y3, z3, w3);
+        }
+
+        float t4 = 0.6f - x4 * x4 - y4 * y4 - z4 * z4 - w4 * w4;
+        if (t4 > 0.0f)
+        {
+            t4 *= t4;
+            n4 = t4 * t4 * Grad4D(m_perm[ii + 1 + m_perm[jj + 1 + m_perm[kk + 1 + m_perm[ll + 1]]]], x4, y4, z4, w4);
+        }
+
+        // Normalise 4D simplex contributions to [-1.0, 1.0]
+        return 27.0f * (n0 + n1 + n2 + n3 + n4);
+    }
+
+    Vec3 Noise::Curl(const Vec3& p, float epsilon) const noexcept
+    {
+        const Vec3D result = Curl(Vec3D(p), static_cast<double>(epsilon));
+        return Vec3(result);
+    }
+
+    Vec3D Noise::Curl(const Vec3D& p, double epsilon) const noexcept
+    {
+        // Decorrelated domain offsets for the three vector potential components (Psi_x, Psi_y, Psi_z)
+        constexpr double offsetYx = 31.416;
+        constexpr double offsetYy = 47.853;
+        constexpr double offsetYz = 12.793;
+        constexpr double offsetZx = 73.191;
+        constexpr double offsetZy = 19.647;
+        constexpr double offsetZz = 89.231;
+
+        const double h = std::max(epsilon, 1e-6);
+        const double invTwoH = 1.0 / (2.0 * h);
+
+        // Partial derivatives of Psi_z and Psi_y wrt y and z -> curl.x = dPsi_z/dy - dPsi_y/dz
+        const double dPsiZ_dy = (Simplex(p.x + offsetZx, p.y + h + offsetZy, p.z + offsetZz) - Simplex(p.x + offsetZx, p.y - h + offsetZy, p.z + offsetZz)) * invTwoH;
+        const double dPsiY_dz = (Simplex(p.x + offsetYx, p.y + offsetYy, p.z + h + offsetYz) - Simplex(p.x + offsetYx, p.y + offsetYy, p.z - h + offsetYz)) * invTwoH;
+
+        // Partial derivatives of Psi_x and Psi_z wrt z and x -> curl.y = dPsi_x/dz - dPsi_z/dx
+        const double dPsiX_dz = (Simplex(p.x, p.y, p.z + h) - Simplex(p.x, p.y, p.z - h)) * invTwoH;
+        const double dPsiZ_dx = (Simplex(p.x + h + offsetZx, p.y + offsetZy, p.z + offsetZz) - Simplex(p.x - h + offsetZx, p.y + offsetZy, p.z + offsetZz)) * invTwoH;
+
+        // Partial derivatives of Psi_y and Psi_x wrt x and y -> curl.z = dPsi_y/dx - dPsi_x/dy
+        const double dPsiY_dx = (Simplex(p.x + h + offsetYx, p.y + offsetYy, p.z + offsetYz) - Simplex(p.x - h + offsetYx, p.y + offsetYy, p.z + offsetYz)) * invTwoH;
+        const double dPsiX_dy = (Simplex(p.x, p.y + h, p.z) - Simplex(p.x, p.y - h, p.z)) * invTwoH;
+
+        return Vec3D(dPsiZ_dy - dPsiY_dz, dPsiX_dz - dPsiZ_dx, dPsiY_dx - dPsiX_dy);
+    }
+
+    Vec3 Noise::Curl(const Vec4& p, float epsilon) const noexcept
+    {
+        const Vec3D result = Curl(Vec4D(p), static_cast<double>(epsilon));
+        return Vec3(result);
+    }
+
+    Vec3D Noise::Curl(const Vec4D& p, double epsilon) const noexcept
+    {
+        // Time-evolving 4D divergence-free curl field from 4D Simplex vector potentials
+        constexpr double offsetYx = 31.416;
+        constexpr double offsetYy = 47.853;
+        constexpr double offsetYz = 12.793;
+        constexpr double offsetZx = 73.191;
+        constexpr double offsetZy = 19.647;
+        constexpr double offsetZz = 89.231;
+
+        const double h = std::max(epsilon, 1e-6);
+        const double invTwoH = 1.0 / (2.0 * h);
+
+        const double dPsiZ_dy = (Simplex(p.x + offsetZx, p.y + h + offsetZy, p.z + offsetZz, p.w) - Simplex(p.x + offsetZx, p.y - h + offsetZy, p.z + offsetZz, p.w)) * invTwoH;
+        const double dPsiY_dz = (Simplex(p.x + offsetYx, p.y + offsetYy, p.z + h + offsetYz, p.w) - Simplex(p.x + offsetYx, p.y + offsetYy, p.z - h + offsetYz, p.w)) * invTwoH;
+
+        const double dPsiX_dz = (Simplex(p.x, p.y, p.z + h, p.w) - Simplex(p.x, p.y, p.z - h, p.w)) * invTwoH;
+        const double dPsiZ_dx = (Simplex(p.x + h + offsetZx, p.y + offsetZy, p.z + offsetZz, p.w) - Simplex(p.x - h + offsetZx, p.y + offsetZy, p.z + offsetZz, p.w)) * invTwoH;
+
+        const double dPsiY_dx = (Simplex(p.x + h + offsetYx, p.y + offsetYy, p.z + offsetYz, p.w) - Simplex(p.x - h + offsetYx, p.y + offsetYy, p.z + offsetYz, p.w)) * invTwoH;
+        const double dPsiX_dy = (Simplex(p.x, p.y + h, p.z, p.w) - Simplex(p.x, p.y - h, p.z, p.w)) * invTwoH;
+
+        return Vec3D(dPsiZ_dy - dPsiY_dz, dPsiX_dz - dPsiZ_dx, dPsiY_dx - dPsiX_dy);
     }
 
     // --- 3. Worley / Cellular Noise ---

@@ -5,6 +5,7 @@
 #include "MathsCommon.h"
 #include "Vec2.h"
 #include "Vec3.h"
+#include "Vec4.h"
 
 #include <array>
 #include <cstdint>
@@ -56,13 +57,35 @@ namespace Sandbox3D::Maths
         [[nodiscard]] float Simplex(float x, float y) const noexcept;
         [[nodiscard]] float Simplex(const Vec2& p) const noexcept { return Simplex(p.x, p.y); }
         [[nodiscard]] float Simplex(float x, float y, float z) const noexcept;
+        [[nodiscard]] float Simplex(double x, double y, double z) const noexcept;
         [[nodiscard]] float Simplex(const Vec3& p) const noexcept { return Simplex(p.x, p.y, p.z); }
+        [[nodiscard]] float Simplex(const Vec3D& p) const noexcept { return Simplex(p.x, p.y, p.z); }
+        [[nodiscard]] float Simplex(float x, float y, float z, float w) const noexcept;
+        [[nodiscard]] float Simplex(double x, double y, double z, double w) const noexcept;
+        [[nodiscard]] float Simplex(const Vec4& p) const noexcept { return Simplex(p.x, p.y, p.z, p.w); }
+        [[nodiscard]] float Simplex(const Vec4D& p) const noexcept { return Simplex(p.x, p.y, p.z, p.w); }
 
         // Simplex noise mapped to [0.0, 1.0]
         [[nodiscard]] float Simplex01(float x, float y) const noexcept { return Simplex(x, y) * 0.5f + 0.5f; }
         [[nodiscard]] float Simplex01(const Vec2& p) const noexcept { return Simplex(p) * 0.5f + 0.5f; }
         [[nodiscard]] float Simplex01(float x, float y, float z) const noexcept { return Simplex(x, y, z) * 0.5f + 0.5f; }
+        [[nodiscard]] float Simplex01(double x, double y, double z) const noexcept { return Simplex(x, y, z) * 0.5f + 0.5f; }
         [[nodiscard]] float Simplex01(const Vec3& p) const noexcept { return Simplex(p) * 0.5f + 0.5f; }
+        [[nodiscard]] float Simplex01(const Vec3D& p) const noexcept { return Simplex(p) * 0.5f + 0.5f; }
+        [[nodiscard]] float Simplex01(float x, float y, float z, float w) const noexcept { return Simplex(x, y, z, w) * 0.5f + 0.5f; }
+        [[nodiscard]] float Simplex01(double x, double y, double z, double w) const noexcept { return Simplex(x, y, z, w) * 0.5f + 0.5f; }
+        [[nodiscard]] float Simplex01(const Vec4& p) const noexcept { return Simplex(p) * 0.5f + 0.5f; }
+        [[nodiscard]] float Simplex01(const Vec4D& p) const noexcept { return Simplex(p) * 0.5f + 0.5f; }
+
+        // Divergence-free 3D and 4D Curl noise derived from Simplex vector potentials
+        [[nodiscard]] Vec3 Curl(float x, float y, float z) const noexcept { return Curl(Vec3(x, y, z)); }
+        [[nodiscard]] Vec3 Curl(const Vec3& p, float epsilon = 1e-3f) const noexcept;
+        [[nodiscard]] Vec3D Curl(double x, double y, double z) const noexcept { return Curl(Vec3D(x, y, z)); }
+        [[nodiscard]] Vec3D Curl(const Vec3D& p, double epsilon = 1e-4) const noexcept;
+        [[nodiscard]] Vec3 Curl(float x, float y, float z, float w) const noexcept { return Curl(Vec4(x, y, z, w)); }
+        [[nodiscard]] Vec3 Curl(const Vec4& p, float epsilon = 1e-3f) const noexcept;
+        [[nodiscard]] Vec3D Curl(double x, double y, double z, double w) const noexcept { return Curl(Vec4D(x, y, z, w)); }
+        [[nodiscard]] Vec3D Curl(const Vec4D& p, double epsilon = 1e-4) const noexcept;
 
         // --- 3. Worley / Cellular Noise (Voronoi distance metric) ---
         // Returns F1 distance (distance to closest feature point, roughly [0.0, 1.0])
@@ -181,12 +204,29 @@ namespace Sandbox3D::Maths
         [[nodiscard]] static float GetSimplex(float x, float y) noexcept { return s_defaultInstance.Simplex(x, y); }
         [[nodiscard]] static float GetSimplex(const Vec2& p) noexcept { return s_defaultInstance.Simplex(p); }
         [[nodiscard]] static float GetSimplex(float x, float y, float z) noexcept { return s_defaultInstance.Simplex(x, y, z); }
+        [[nodiscard]] static float GetSimplex(double x, double y, double z) noexcept { return s_defaultInstance.Simplex(x, y, z); }
         [[nodiscard]] static float GetSimplex(const Vec3& p) noexcept { return s_defaultInstance.Simplex(p); }
+        [[nodiscard]] static float GetSimplex(const Vec3D& p) noexcept { return s_defaultInstance.Simplex(p); }
+        [[nodiscard]] static float GetSimplex(float x, float y, float z, float w) noexcept { return s_defaultInstance.Simplex(x, y, z, w); }
+        [[nodiscard]] static float GetSimplex(double x, double y, double z, double w) noexcept { return s_defaultInstance.Simplex(x, y, z, w); }
+        [[nodiscard]] static float GetSimplex(const Vec4& p) noexcept { return s_defaultInstance.Simplex(p); }
+        [[nodiscard]] static float GetSimplex(const Vec4D& p) noexcept { return s_defaultInstance.Simplex(p); }
 
         [[nodiscard]] static float GetSimplex01(float x, float y) noexcept { return s_defaultInstance.Simplex01(x, y); }
         [[nodiscard]] static float GetSimplex01(const Vec2& p) noexcept { return s_defaultInstance.Simplex01(p); }
         [[nodiscard]] static float GetSimplex01(float x, float y, float z) noexcept { return s_defaultInstance.Simplex01(x, y, z); }
+        [[nodiscard]] static float GetSimplex01(double x, double y, double z) noexcept { return s_defaultInstance.Simplex01(x, y, z); }
         [[nodiscard]] static float GetSimplex01(const Vec3& p) noexcept { return s_defaultInstance.Simplex01(p); }
+        [[nodiscard]] static float GetSimplex01(const Vec3D& p) noexcept { return s_defaultInstance.Simplex01(p); }
+        [[nodiscard]] static float GetSimplex01(float x, float y, float z, float w) noexcept { return s_defaultInstance.Simplex01(x, y, z, w); }
+        [[nodiscard]] static float GetSimplex01(double x, double y, double z, double w) noexcept { return s_defaultInstance.Simplex01(x, y, z, w); }
+        [[nodiscard]] static float GetSimplex01(const Vec4& p) noexcept { return s_defaultInstance.Simplex01(p); }
+        [[nodiscard]] static float GetSimplex01(const Vec4D& p) noexcept { return s_defaultInstance.Simplex01(p); }
+
+        [[nodiscard]] static Vec3 GetCurl(const Vec3& p, float epsilon = 1e-3f) noexcept { return s_defaultInstance.Curl(p, epsilon); }
+        [[nodiscard]] static Vec3D GetCurl(const Vec3D& p, double epsilon = 1e-4) noexcept { return s_defaultInstance.Curl(p, epsilon); }
+        [[nodiscard]] static Vec3 GetCurl(const Vec4& p, float epsilon = 1e-3f) noexcept { return s_defaultInstance.Curl(p, epsilon); }
+        [[nodiscard]] static Vec3D GetCurl(const Vec4D& p, double epsilon = 1e-4) noexcept { return s_defaultInstance.Curl(p, epsilon); }
 
         [[nodiscard]] static float GetWorley(float x, float y) noexcept { return s_defaultInstance.Worley(x, y); }
         [[nodiscard]] static float GetWorley(const Vec2& p) noexcept { return s_defaultInstance.Worley(p); }
@@ -274,6 +314,7 @@ namespace Sandbox3D::Maths
 
         [[nodiscard]] static float Grad2D(uint8_t hash, float x, float y) noexcept;
         [[nodiscard]] static float Grad3D(uint8_t hash, float x, float y, float z) noexcept;
+        [[nodiscard]] static float Grad4D(uint8_t hash, float x, float y, float z, float w) noexcept;
 
         [[nodiscard]] static float HashToFloat(uint32_t hash) noexcept
         {

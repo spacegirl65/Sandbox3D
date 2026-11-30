@@ -253,6 +253,7 @@
     <ClInclude Include="source\Maths\StateVector.h" />
     <ClInclude Include="source\Maths\OrbitalMechanics.h" />
     <ClInclude Include="source\Maths\KeplerianOrbit.h" />
+    <ClInclude Include="source\Maths\Spline.h" />
     <ClInclude Include="source\Maths\Maths.h" />
     <ClInclude Include="source\Maths\Noise.h" />
     <ClInclude Include="source\resource.h" />
@@ -344,6 +345,7 @@
     <ClCompile Include="source\Maths\StateVector.cpp" />
     <ClCompile Include="source\Maths\OrbitalMechanics.cpp" />
     <ClCompile Include="source\Maths\KeplerianOrbit.cpp" />
+    <ClCompile Include="source\Maths\Spline.cpp" />
     <ClCompile Include="source\Maths\Noise.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

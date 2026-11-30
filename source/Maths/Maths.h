@@ -20,5 +20,6 @@
 #include "StateVector.h"
 #include "OrbitalMechanics.h"
 #include "KeplerianOrbit.h"
+#include "Spline.h"
 #include "Noise.h"
 
