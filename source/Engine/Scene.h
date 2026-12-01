@@ -30,6 +30,7 @@ namespace Sandbox3D::Engine
         bool                  isActive{ true };
         bool                  isVisible{ true };
         Maths::Mat4x4D        worldMatrix{ Maths::Mat4x4D::Identity() };
+        Maths::Mat4x4D        localMatrix{ Maths::Mat4x4D::Identity() };
         std::weak_ptr<Base>   parent;
 
         bool                             hasBody{ false };
@@ -52,6 +53,10 @@ namespace Sandbox3D::Engine
         bool                             isKinematic{ false };
         bool                             lockRotation{ false };
         bool                             autoComputeInertia{ true };
+        bool                             useLocalReferenceFrame{ true };
+        bool                             applyInertialFrameForces{ false };
+        Maths::Vec3D                     localLinearVelocity{ 0.0, 0.0, 0.0 };
+        Maths::Vec3D                     localAngularVelocity{ 0.0, 0.0, 0.0 };
 
         bool                             hasCharacter{ false };
         double                           headPivotHeight{ 0.0 };

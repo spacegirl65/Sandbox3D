@@ -335,13 +335,31 @@ namespace Sandbox3D::Engine
 
     void Scene::UpdateObjects(const UpdateContext& context)
     {
+        // Update hierarchy top-down (root entities before children) so parented local reference frames never lag by one tick
+        const auto updateSubtree = [&context](auto& self, const std::shared_ptr<Base>& node) -> void
+        {
+            if (!node)
+            {
+                return;
+            }
+
+            if (node->IsActive() && !node->IsStatic())
+            {
+                node->Update(context);
+            }
+
+            for (const auto& child : node->GetChildren())
+            {
+                self(self, child);
+            }
+        };
+
         for (const auto& object : m_objects)
         {
-            if (!object || !object->IsActive() || object->IsStatic())
+            if (object && !object->HasParent())
             {
-                continue;
+                updateSubtree(updateSubtree, object);
             }
-            object->Update(context);
         }
     }
 
@@ -371,6 +389,7 @@ namespace Sandbox3D::Engine
             entry.isActive    = obj->IsActive();
             entry.isVisible   = obj->IsVisible();
             entry.worldMatrix = obj->GetWorldMatrix();
+            entry.localMatrix = obj->GetLocalMatrix();
             entry.parent      = obj->GetParent();
 
             if (const auto* body = dynamic_cast<const Body*>(obj.get()))
@@ -395,9 +414,13 @@ namespace Sandbox3D::Engine
                 entry.angularVelocity    = rigidBody->GetAngularVelocity();
                 entry.linearDamping      = rigidBody->GetLinearDamping();
                 entry.angularDamping     = rigidBody->GetAngularDamping();
-                entry.isKinematic        = rigidBody->IsKinematic();
-                entry.lockRotation       = rigidBody->IsRotationLocked();
-                entry.autoComputeInertia = rigidBody->IsAutoComputeInertiaEnabled();
+                entry.isKinematic              = rigidBody->IsKinematic();
+                entry.lockRotation             = rigidBody->IsRotationLocked();
+                entry.autoComputeInertia       = rigidBody->IsAutoComputeInertiaEnabled();
+                entry.useLocalReferenceFrame   = rigidBody->UsesLocalReferenceFrame();
+                entry.applyInertialFrameForces = rigidBody->AppliesInertialFrameForces();
+                entry.localLinearVelocity      = rigidBody->GetLocalLinearVelocity();
+                entry.localAngularVelocity     = rigidBody->GetLocalAngularVelocity();
             }
 
             if (const auto* character = dynamic_cast<const Character*>(obj.get()))
@@ -472,6 +495,33 @@ namespace Sandbox3D::Engine
             }
         }
 
+        // Re-establish saved parent-child hierarchy first so local transforms and local velocities restore in context
+        for (const auto& entry : snapshot.objectSnapshots)
+        {
+            if (entry.object)
+            {
+                Base::SetParent(entry.object, entry.parent.lock(), false);
+            }
+        }
+
+        // Restore root world transforms and child local transforms before applying kinematic and component properties
+        for (const auto& entry : snapshot.objectSnapshots)
+        {
+            if (!entry.object)
+            {
+                continue;
+            }
+
+            if (entry.object->HasParent())
+            {
+                entry.object->SetLocalMatrix(entry.localMatrix);
+            }
+            else
+            {
+                entry.object->SetWorldMatrix(entry.worldMatrix);
+            }
+        }
+
         for (const auto& entry : snapshot.objectSnapshots)
         {
             if (!entry.object)
@@ -482,7 +532,6 @@ namespace Sandbox3D::Engine
             entry.object->SetName(entry.name);
             entry.object->SetActive(entry.isActive);
             entry.object->SetVisible(entry.isVisible);
-            entry.object->SetWorldMatrix(entry.worldMatrix);
 
             if (entry.hasBody)
             {
@@ -533,11 +582,23 @@ namespace Sandbox3D::Engine
                         rigidBody->SetLocalInertiaTensor(entry.localInertiaTensor);
                     }
                     rigidBody->SetCenterOfMassOffset(entry.centerOfMassOffset);
-                    rigidBody->SetAngularVelocity(entry.angularVelocity);
                     rigidBody->SetLinearDamping(entry.linearDamping);
                     rigidBody->SetAngularDamping(entry.angularDamping);
                     rigidBody->SetKinematic(entry.isKinematic);
                     rigidBody->SetLockRotation(entry.lockRotation);
+                    rigidBody->SetUseLocalReferenceFrame(entry.useLocalReferenceFrame);
+                    rigidBody->SetApplyInertialFrameForces(entry.applyInertialFrameForces);
+
+                    if (rigidBody->IsOperatingInLocalFrame())
+                    {
+                        rigidBody->SetLocalLinearVelocity(entry.localLinearVelocity);
+                        rigidBody->SetLocalAngularVelocity(entry.localAngularVelocity);
+                    }
+                    else
+                    {
+                        rigidBody->SetVelocity(entry.velocity);
+                        rigidBody->SetAngularVelocity(entry.angularVelocity);
+                    }
                 }
             }
 
@@ -549,7 +610,14 @@ namespace Sandbox3D::Engine
                     character->SetEyeDistance(entry.eyeDistance);
                     character->SetEyeOffset(entry.eyeOffset);
                     character->SetOrientation(entry.yaw, entry.pitch);
-                    character->SetWorldMatrix(entry.worldMatrix);
+                    if (character->HasParent())
+                    {
+                        character->SetLocalMatrix(entry.localMatrix);
+                    }
+                    else
+                    {
+                        character->SetWorldMatrix(entry.worldMatrix);
+                    }
                 }
             }
 
@@ -583,14 +651,6 @@ namespace Sandbox3D::Engine
                     light->SetRange(entry.range);
                     light->SetSpotAngles(entry.innerSpotAngle, entry.outerSpotAngle);
                 }
-            }
-        }
-
-        for (const auto& entry : snapshot.objectSnapshots)
-        {
-            if (entry.object)
-            {
-                Base::SetParent(entry.object, entry.parent.lock());
             }
         }
 
