@@ -24,10 +24,39 @@ namespace Sandbox3D::Engine
 
     void Camera::SetLookAt(const Vec3D& position, const Vec3D& target, const Vec3D& up) noexcept
     {
+        m_useDirectionMode = false;
+        m_target           = target;
+        m_up               = up;
+        const Vec3D dir    = (target - position).Normalised();
+        if (!dir.IsZero())
+        {
+            m_forwardDirection = dir;
+        }
         Base::SetPosition(position);
-        m_target   = target;
-        m_up       = up;
         RecalculateViewMatrix();
+    }
+
+    void Camera::SetLookDirection(const Vec3D& position, const Vec3D& forwardDirection, const Vec3D& up) noexcept
+    {
+        m_useDirectionMode = true;
+        const Vec3D unitDir = forwardDirection.Normalised();
+        m_forwardDirection  = unitDir.IsZero() ? Vec3D::Forward() : unitDir;
+        m_up                = up;
+        m_target            = position + m_forwardDirection;
+        Base::SetPosition(position);
+        RecalculateViewMatrix();
+    }
+
+    void Camera::SetReferenceAnchor(const Base* anchor, const Vec3D& worldOffsetFromAnchor) noexcept
+    {
+        m_referenceAnchor   = anchor;
+        m_anchorWorldOffset = worldOffsetFromAnchor;
+    }
+
+    void Camera::ClearReferenceAnchor() noexcept
+    {
+        m_referenceAnchor   = nullptr;
+        m_anchorWorldOffset = Vec3D::Zero();
     }
 
     void Camera::SetPerspective(float fovYRadians, float aspectRatio, float nearZ, float farZ) noexcept
@@ -64,24 +93,70 @@ namespace Sandbox3D::Engine
         }
     }
 
+    Vec3D Camera::CalculateRelativePosition(const Base& entity) const noexcept
+    {
+        const Base* cameraNode   = m_referenceAnchor ? m_referenceAnchor : (HasParent() ? this : nullptr);
+        const Vec3D anchorOffset = m_referenceAnchor ? m_anchorWorldOffset : Vec3D::Zero();
+
+        if (cameraNode != nullptr && Base::FindLowestCommonAncestor(&entity, cameraNode) != nullptr)
+        {
+            return Base::ComputeRelativeWorldOffset(entity, *cameraNode) - anchorOffset;
+        }
+
+        return entity.GetPosition() - GetPosition();
+    }
+
     Mat4x4 Camera::CalculateCameraRelativeMVP(const Mat4x4D& worldMatrix) const noexcept
     {
-        // Evaluate world-space translation relative to the camera in 64-bit double precision, down-converting to 32-bit single precision for GPU constant buffer submission
         const Mat4x4 modelView = Mat4x4D::CreateCameraRelativeModelView(worldMatrix, GetPosition(), m_viewMatrix);
-
-        // Compose with projection matrix (row-vector convention: v * (MV * P))
         return modelView * m_projectionMatrix;
     }
 
     Mat4x4 Camera::CalculateCameraRelativeWorld(const Mat4x4D& worldMatrix) const noexcept
     {
-        // Evaluate world-space translation relative to the camera in 64-bit double precision, down-converting to 32-bit single precision for GPU constant buffer submission
         return Mat4x4D::CreateCameraRelativeWorld(worldMatrix, GetPosition());
+    }
+
+    Mat4x4 Camera::CalculateCameraRelativeMVP(const Renderer::RenderItem& item) const noexcept
+    {
+        const Vec3D relativeTranslation = ComputeCameraRelativeTranslation(item);
+        const Mat4x4 modelView = Mat4x4D::CreateCameraRelativeModelViewFromOffset(item.worldMatrix, relativeTranslation, m_viewMatrix);
+        return modelView * m_projectionMatrix;
+    }
+
+    Mat4x4 Camera::CalculateCameraRelativeWorld(const Renderer::RenderItem& item) const noexcept
+    {
+        const Vec3D relativeTranslation = ComputeCameraRelativeTranslation(item);
+        return Mat4x4D::CreateCameraRelativeWorldFromOffset(item.worldMatrix, relativeTranslation);
+    }
+
+    void Camera::OnWorldTransformUpdated() noexcept
+    {
+        RecalculateViewMatrix();
+    }
+
+    Vec3D Camera::ComputeCameraRelativeTranslation(const Renderer::RenderItem& item) const noexcept
+    {
+        if (item.owner != nullptr)
+        {
+            const Vec3D ownerRelative = CalculateRelativePosition(*item.owner);
+            const Vec3D subPartOffset = item.worldMatrix.GetTranslation() - item.owner->GetPosition();
+            return ownerRelative + subPartOffset;
+        }
+
+        return item.worldMatrix.GetTranslation() - GetPosition();
     }
 
     void Camera::RecalculateViewMatrix() noexcept
     {
-        m_viewMatrix = Mat4x4D::LookAt(GetPosition(), m_target, m_up);
+        if (m_useDirectionMode)
+        {
+            m_viewMatrix = Mat4x4D::LookTo(GetPosition(), m_forwardDirection, m_up);
+        }
+        else
+        {
+            m_viewMatrix = Mat4x4D::LookAt(GetPosition(), m_target, m_up);
+        }
     }
 
     Maths::BoundingFrustum Camera::GetFrustum() const noexcept
@@ -98,4 +173,3 @@ namespace Sandbox3D::Engine
         return Maths::BoundingFrustumD(viewProj);
     }
 }
-

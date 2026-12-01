@@ -388,7 +388,7 @@ namespace Sandbox3D::Renderer
                 {
                     const auto* item = batch.items[0];
                     const Maths::Mat4x4 camWorld = camera
-                        ? camera->CalculateCameraRelativeWorld(item->worldMatrix)
+                        ? camera->CalculateCameraRelativeWorld(*item)
                         : Maths::Mat4x4(item->worldMatrix);
 
                     // Perform fast light-space sphere culling against the cascade bounding box
@@ -487,7 +487,7 @@ namespace Sandbox3D::Renderer
                     {
                         const auto* item = batch.items[i];
                         const Maths::Mat4x4 camWorld = camera
-                            ? camera->CalculateCameraRelativeWorld(item->worldMatrix)
+                            ? camera->CalculateCameraRelativeWorld(*item)
                             : Maths::Mat4x4(item->worldMatrix);
 
                         if (sphere.radius > 0.0f)

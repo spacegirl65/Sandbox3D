@@ -931,8 +931,8 @@ namespace Sandbox3D::Renderer
                 {
                     const auto* item = batch.items[0];
                     SceneConstantBuffer cbData = commonCbData;
-                    cbData.mvp         = m_camera->CalculateCameraRelativeMVP(item->worldMatrix);
-                    cbData.world       = m_camera ? m_camera->CalculateCameraRelativeWorld(item->worldMatrix) : Maths::Mat4x4(item->worldMatrix);
+                    cbData.mvp         = m_camera->CalculateCameraRelativeMVP(*item);
+                    cbData.world       = m_camera ? m_camera->CalculateCameraRelativeWorld(*item) : Maths::Mat4x4(item->worldMatrix);
                     cbData.isInstanced = 0;
 
                     const DynamicAllocation cbAlloc = m_dynamicConstantBuffer.Allocate(cbData);
@@ -959,8 +959,8 @@ namespace Sandbox3D::Renderer
                     {
                         const auto* item = batch.items[i];
                         const Material* resolvedMaterial = batch.material ? batch.material : item->ResolveMaterial();
-                        dest[i].cameraRelativeMVP   = m_camera->CalculateCameraRelativeMVP(item->worldMatrix);
-                        dest[i].cameraRelativeWorld = m_camera ? m_camera->CalculateCameraRelativeWorld(item->worldMatrix) : Maths::Mat4x4(item->worldMatrix);
+                        dest[i].cameraRelativeMVP   = m_camera->CalculateCameraRelativeMVP(*item);
+                        dest[i].cameraRelativeWorld = m_camera ? m_camera->CalculateCameraRelativeWorld(*item) : Maths::Mat4x4(item->worldMatrix);
                         dest[i].colorTint           = item->colorTint;
 
                         if (resolvedMaterial && !resolvedMaterial->IsTerrain())
@@ -1086,8 +1086,8 @@ namespace Sandbox3D::Renderer
                     // Single untinted instance direct path (e.g. landscape terrain mesh)
                     const auto* item = batch.items[0];
                     SceneConstantBuffer cbData = commonCbData;
-                    cbData.mvp                 = m_camera->CalculateCameraRelativeMVP(item->worldMatrix);
-                    cbData.world               = m_camera ? m_camera->CalculateCameraRelativeWorld(item->worldMatrix) : Maths::Mat4x4(item->worldMatrix);
+                    cbData.mvp                 = m_camera->CalculateCameraRelativeMVP(*item);
+                    cbData.world               = m_camera ? m_camera->CalculateCameraRelativeWorld(*item) : Maths::Mat4x4(item->worldMatrix);
                     cbData.isInstanced         = 0;
                     cbData.objectLightChannels = item->lightChannels;
 
@@ -1117,8 +1117,8 @@ namespace Sandbox3D::Renderer
                     {
                         const auto* item = batch.items[i];
                         const Material* resolvedMaterial = batch.material ? batch.material : item->ResolveMaterial();
-                        dest[i].cameraRelativeMVP   = m_camera->CalculateCameraRelativeMVP(item->worldMatrix);
-                        dest[i].cameraRelativeWorld = m_camera ? m_camera->CalculateCameraRelativeWorld(item->worldMatrix) : Maths::Mat4x4(item->worldMatrix);
+                        dest[i].cameraRelativeMVP   = m_camera->CalculateCameraRelativeMVP(*item);
+                        dest[i].cameraRelativeWorld = m_camera ? m_camera->CalculateCameraRelativeWorld(*item) : Maths::Mat4x4(item->worldMatrix);
                         dest[i].colorTint           = item->colorTint;
 
                         if (resolvedMaterial && !resolvedMaterial->IsTerrain())

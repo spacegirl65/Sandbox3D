@@ -12,6 +12,11 @@
 #include <memory>
 #include <string>
 
+namespace Sandbox3D::Engine
+{
+    class Base;
+}
+
 namespace Sandbox3D::Renderer
 {
     using Engine::LightChannel;
@@ -55,6 +60,7 @@ namespace Sandbox3D::Renderer
         uint32_t                      lightChannels{ LightChannel::Default };
         bool                          isVisible{ true };
         std::string                   name{};
+        const Engine::Base*           owner{ nullptr }; // Non-owning reference used for LCA camera-relative precision cancellation
 
         RenderItem() = default;
 
