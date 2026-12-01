@@ -12,6 +12,28 @@ namespace Sandbox3D::Engine
         constexpr double MinPositiveMass       = 1e-9;
         constexpr double MinPositiveDimension  = 1e-6;
         constexpr double MinPositiveMoment     = 1e-12;
+
+        [[nodiscard]] Maths::QuatD ExtractPureRotationQuat(const Maths::Mat4x4D& matrix) noexcept
+        {
+            const Maths::Vec3D row0(matrix.m[0][0], matrix.m[0][1], matrix.m[0][2]);
+            const Maths::Vec3D row1(matrix.m[1][0], matrix.m[1][1], matrix.m[1][2]);
+            const Maths::Vec3D row2(matrix.m[2][0], matrix.m[2][1], matrix.m[2][2]);
+
+            const double sx = std::max(row0.Length(), MinPositiveDimension);
+            const double sy = std::max(row1.Length(), MinPositiveDimension);
+            const double sz = std::max(row2.Length(), MinPositiveDimension);
+
+            const Maths::Vec3D unitRow0 = row0 / sx;
+            const Maths::Vec3D unitRow1 = row1 / sy;
+            const Maths::Vec3D unitRow2 = row2 / sz;
+
+            const Maths::Mat3x3D pureRotation(
+                unitRow0.x, unitRow0.y, unitRow0.z,
+                unitRow1.x, unitRow1.y, unitRow1.z,
+                unitRow2.x, unitRow2.y, unitRow2.z
+            );
+            return Maths::QuatD::FromRotationMatrix(pureRotation).Normalised();
+        }
     }
 
     RigidBody::RigidBody(std::string_view name)
@@ -91,7 +113,27 @@ namespace Sandbox3D::Engine
     void RigidBody::SetWorldMatrix(const Maths::Mat4x4D& worldMatrix)
     {
         Body::SetWorldMatrix(worldMatrix);
-        ExtractOrientationAndScaleFromWorldMatrix();
+    }
+
+    void RigidBody::SetLocalPosition(const Maths::Vec3D& localPosition)
+    {
+        Base::SetLocalPosition(localPosition);
+    }
+
+    void RigidBody::SetLocalMatrix(const Maths::Mat4x4D& localMatrix)
+    {
+        Base::SetLocalMatrix(localMatrix);
+    }
+
+    void RigidBody::OnWorldTransformUpdated() noexcept
+    {
+        Body::OnWorldTransformUpdated();
+        ExtractLocalOrientationAndScaleFromLocalMatrix();
+        ExtractOrientationFromWorldMatrix();
+        if (IsOperatingInLocalFrame())
+        {
+            RefreshWorldVelocitiesFromLocalFrame();
+        }
     }
 
     void RigidBody::SetCollider(std::shared_ptr<Collider> collider)
@@ -235,7 +277,32 @@ namespace Sandbox3D::Engine
     {
         m_orientation = orientation.Normalised();
         SynchroniseWorldMatrixFromOrientation(GetPosition());
-        SynchroniseRenderItem();
+    }
+
+    void RigidBody::SetVelocity(const Maths::Vec3D& velocity) noexcept
+    {
+        m_worldVelocity = velocity;
+        if (IsOperatingInLocalFrame())
+        {
+            RefreshLocalVelocitiesFromWorldFrame();
+        }
+        else
+        {
+            m_localLinearVelocity = velocity;
+        }
+    }
+
+    void RigidBody::SetAngularVelocity(const Maths::Vec3D& angularVelocity) noexcept
+    {
+        m_angularVelocity = angularVelocity;
+        if (IsOperatingInLocalFrame())
+        {
+            RefreshLocalVelocitiesFromWorldFrame();
+        }
+        else
+        {
+            m_localAngularVelocity = angularVelocity;
+        }
     }
 
     Maths::Vec3D RigidBody::GetPointVelocity(const Maths::Vec3D& worldPoint) const noexcept
@@ -257,6 +324,53 @@ namespace Sandbox3D::Engine
     void RigidBody::SetAngularDamping(double damping) noexcept
     {
         m_angularDamping = std::max(0.0, damping);
+    }
+
+    void RigidBody::SetUseLocalReferenceFrame(bool enabled) noexcept
+    {
+        if (m_useLocalReferenceFrame == enabled)
+        {
+            return;
+        }
+
+        m_useLocalReferenceFrame = enabled;
+        if (IsOperatingInLocalFrame())
+        {
+            RefreshLocalVelocitiesFromWorldFrame();
+        }
+    }
+
+    void RigidBody::SetLocalOrientation(const Maths::QuatD& localOrientation) noexcept
+    {
+        m_localOrientation = localOrientation.Normalised();
+        SynchroniseLocalMatrixFromOrientation(GetLocalPosition());
+        RecomputeWorldFromParent();
+    }
+
+    void RigidBody::SetLocalLinearVelocity(const Maths::Vec3D& localVelocity) noexcept
+    {
+        m_localLinearVelocity = localVelocity;
+        if (IsOperatingInLocalFrame())
+        {
+            RefreshWorldVelocitiesFromLocalFrame();
+        }
+        else
+        {
+            m_worldVelocity = localVelocity;
+        }
+    }
+
+    void RigidBody::SetLocalAngularVelocity(const Maths::Vec3D& localAngularVelocity) noexcept
+    {
+        m_localAngularVelocity = localAngularVelocity;
+        if (IsOperatingInLocalFrame())
+        {
+            RefreshWorldVelocitiesFromLocalFrame();
+        }
+        else
+        {
+            m_angularVelocity = localAngularVelocity;
+        }
     }
 
     void RigidBody::AddForce(const Maths::Vec3D& worldForce) noexcept
@@ -323,7 +437,7 @@ namespace Sandbox3D::Engine
         const double invMass = GetInverseMass();
         if (invMass > 0.0)
         {
-            m_worldVelocity += worldImpulse * invMass;
+            SetVelocity(m_worldVelocity + worldImpulse * invMass);
         }
     }
 
@@ -331,7 +445,7 @@ namespace Sandbox3D::Engine
     {
         if (!m_isKinematic && !m_lockRotation)
         {
-            m_angularVelocity += GetWorldInverseInertiaTensor().TransformVector(worldAngularImpulse);
+            SetAngularVelocity(m_angularVelocity + GetWorldInverseInertiaTensor().TransformVector(worldAngularImpulse));
         }
     }
 
@@ -359,17 +473,92 @@ namespace Sandbox3D::Engine
             return;
         }
 
+        if (const Base* parent = GetParentRaw(); parent != nullptr && m_useLocalReferenceFrame)
+        {
+            const Maths::QuatD parentOrient    = ExtractPureRotationQuat(parent->GetWorldMatrix());
+            const Maths::QuatD parentInvOrient = parentOrient.Conjugate();
+
+            if (m_isKinematic)
+            {
+                const Maths::Vec3D newLocalPos = GetLocalPosition() + m_localLinearVelocity * deltaTime;
+                if (!m_lockRotation && !m_localAngularVelocity.IsZero())
+                {
+                    m_localOrientation = m_localOrientation.Integrate(m_localAngularVelocity, deltaTime);
+                }
+                SynchroniseLocalMatrixFromOrientation(newLocalPos);
+                ClearAccumulators();
+                RecomputeWorldFromParent();
+                return;
+            }
+
+            const double invMass           = GetInverseMass();
+            Maths::Vec3D localForce        = parentInvOrient.Rotate(m_accumulatedForce);
+            const Maths::Vec3D localTorque = parentInvOrient.Rotate(m_accumulatedTorque);
+
+            // Optional rotating-frame centrifugal and Coriolis fictitious forces relative to a spinning parent frame
+            if (m_applyInertialFrameForces && invMass > 0.0)
+            {
+                const Maths::Vec3D parentWorldOmega = parent->GetFrameAngularVelocity();
+                if (!parentWorldOmega.IsZero())
+                {
+                    constexpr double coriolisFactor     = 2.0;
+                    const Maths::Vec3D parentOmegaLocal = parentInvOrient.Rotate(parentWorldOmega);
+                    const Maths::Vec3D localPos         = GetLocalPosition();
+                    const Maths::Vec3D centrifugalAccel = -parentOmegaLocal.Cross(parentOmegaLocal.Cross(localPos));
+                    const Maths::Vec3D coriolisAccel    = -coriolisFactor * parentOmegaLocal.Cross(m_localLinearVelocity);
+                    localForce += (centrifugalAccel + coriolisAccel) * m_mass;
+                }
+            }
+
+            if (invMass > 0.0)
+            {
+                m_localLinearVelocity += (localForce * invMass) * deltaTime;
+            }
+
+            if (m_linearDamping > 0.0)
+            {
+                m_localLinearVelocity *= std::exp(-m_linearDamping * deltaTime);
+            }
+
+            const Maths::Vec3D newLocalPos = GetLocalPosition() + m_localLinearVelocity * deltaTime;
+
+            if (!m_lockRotation && invMass > 0.0)
+            {
+                const Maths::Mat3x3D localRot              = m_localOrientation.ToRotationMatrix3x3();
+                const Maths::Mat3x3D parentFrameInertia    = localRot.Transposed() * m_localInertiaTensor * localRot;
+                const Maths::Mat3x3D parentFrameInvInertia = localRot.Transposed() * m_localInverseInertiaTensor * localRot;
+                const Maths::Vec3D angularMomentum         = parentFrameInertia.TransformVector(m_localAngularVelocity);
+                const Maths::Vec3D gyroscopicTorque        = m_localAngularVelocity.Cross(angularMomentum);
+                const Maths::Vec3D angularAccel            = parentFrameInvInertia.TransformVector(localTorque - gyroscopicTorque);
+
+                m_localAngularVelocity += angularAccel * deltaTime;
+                if (m_angularDamping > 0.0)
+                {
+                    m_localAngularVelocity *= std::exp(-m_angularDamping * deltaTime);
+                }
+
+                if (!m_localAngularVelocity.IsZero())
+                {
+                    m_localOrientation = m_localOrientation.Integrate(m_localAngularVelocity, deltaTime);
+                }
+            }
+
+            SynchroniseLocalMatrixFromOrientation(newLocalPos);
+            ClearAccumulators();
+            RecomputeWorldFromParent();
+            return;
+        }
+
         if (m_isKinematic)
         {
             // Kinematic bodies still advance pose from explicitly assigned velocities without responding to forces
-            Maths::Vec3D pos = GetPosition() + m_worldVelocity * deltaTime;
+            const Maths::Vec3D pos = GetPosition() + m_worldVelocity * deltaTime;
             if (!m_lockRotation && !m_angularVelocity.IsZero())
             {
                 m_orientation = m_orientation.Integrate(m_angularVelocity, deltaTime);
             }
-            SynchroniseWorldMatrixFromOrientation(pos);
             ClearAccumulators();
-            SynchroniseRenderItem();
+            SynchroniseWorldMatrixFromOrientation(pos);
             return;
         }
 
@@ -410,9 +599,10 @@ namespace Sandbox3D::Engine
             }
         }
 
-        SynchroniseWorldMatrixFromOrientation(newPosition);
+        m_localLinearVelocity  = m_worldVelocity;
+        m_localAngularVelocity = m_angularVelocity;
         ClearAccumulators();
-        SynchroniseRenderItem();
+        SynchroniseWorldMatrixFromOrientation(newPosition);
     }
 
     void RigidBody::UpdateRenderLod(
@@ -438,6 +628,13 @@ namespace Sandbox3D::Engine
         {
             m_customRenderItems.clear();
             BuildCustomRenderItems(m_customRenderItems);
+            for (auto& item : m_customRenderItems)
+            {
+                if (item.owner == nullptr)
+                {
+                    item.owner = this;
+                }
+            }
             return m_customRenderItems;
         }
 
@@ -505,15 +702,27 @@ namespace Sandbox3D::Engine
 
     void RigidBody::SynchroniseWorldMatrixFromOrientation(const Maths::Vec3D& position) noexcept
     {
-        m_worldMatrix = Maths::Mat4x4D::Scale(m_localScale) * m_orientation.ToRotationMatrix4x4();
-        m_worldMatrix.SetTranslation(position);
+        Maths::Mat4x4D newWorld = Maths::Mat4x4D::Scale(m_localScale) * m_orientation.ToRotationMatrix4x4();
+        newWorld.SetTranslation(position);
+        Body::SetWorldMatrix(newWorld);
     }
 
-    void RigidBody::ExtractOrientationAndScaleFromWorldMatrix() noexcept
+    void RigidBody::SynchroniseLocalMatrixFromOrientation(const Maths::Vec3D& localPosition) noexcept
     {
-        const Maths::Vec3D row0(m_worldMatrix.m[0][0], m_worldMatrix.m[0][1], m_worldMatrix.m[0][2]);
-        const Maths::Vec3D row1(m_worldMatrix.m[1][0], m_worldMatrix.m[1][1], m_worldMatrix.m[1][2]);
-        const Maths::Vec3D row2(m_worldMatrix.m[2][0], m_worldMatrix.m[2][1], m_worldMatrix.m[2][2]);
+        m_localMatrix = Maths::Mat4x4D::Scale(m_localScale) * m_localOrientation.ToRotationMatrix4x4();
+        m_localMatrix.SetTranslation(localPosition);
+    }
+
+    void RigidBody::ExtractOrientationFromWorldMatrix() noexcept
+    {
+        m_orientation = ExtractPureRotationQuat(m_worldMatrix);
+    }
+
+    void RigidBody::ExtractLocalOrientationAndScaleFromLocalMatrix() noexcept
+    {
+        const Maths::Vec3D row0(m_localMatrix.m[0][0], m_localMatrix.m[0][1], m_localMatrix.m[0][2]);
+        const Maths::Vec3D row1(m_localMatrix.m[1][0], m_localMatrix.m[1][1], m_localMatrix.m[1][2]);
+        const Maths::Vec3D row2(m_localMatrix.m[2][0], m_localMatrix.m[2][1], m_localMatrix.m[2][2]);
 
         const double sx = std::max(row0.Length(), MinPositiveDimension);
         const double sy = std::max(row1.Length(), MinPositiveDimension);
@@ -529,6 +738,46 @@ namespace Sandbox3D::Engine
             unitRow1.x, unitRow1.y, unitRow1.z,
             unitRow2.x, unitRow2.y, unitRow2.z
         );
-        m_orientation = Maths::QuatD::FromRotationMatrix(pureRotation).Normalised();
+        m_localOrientation = Maths::QuatD::FromRotationMatrix(pureRotation).Normalised();
+    }
+
+    void RigidBody::RefreshWorldVelocitiesFromLocalFrame() noexcept
+    {
+        const Base* parent = GetParentRaw();
+        if (!parent)
+        {
+            m_worldVelocity   = m_localLinearVelocity;
+            m_angularVelocity = m_localAngularVelocity;
+            return;
+        }
+
+        const Maths::Mat4x4D& parentWorld     = parent->GetWorldMatrix();
+        const Maths::QuatD    parentOrient    = ExtractPureRotationQuat(parentWorld);
+        const Maths::Vec3D    parentLinearVel = parent->GetFrameLinearVelocity();
+        const Maths::Vec3D    parentAngVel    = parent->GetFrameAngularVelocity();
+        const Maths::Vec3D    worldOffset     = parentWorld.TransformDirection(GetLocalPosition());
+
+        m_worldVelocity   = parentLinearVel + parentOrient.Rotate(m_localLinearVelocity) + parentAngVel.Cross(worldOffset);
+        m_angularVelocity = parentAngVel + parentOrient.Rotate(m_localAngularVelocity);
+    }
+
+    void RigidBody::RefreshLocalVelocitiesFromWorldFrame() noexcept
+    {
+        const Base* parent = GetParentRaw();
+        if (!parent)
+        {
+            m_localLinearVelocity  = m_worldVelocity;
+            m_localAngularVelocity = m_angularVelocity;
+            return;
+        }
+
+        const Maths::Mat4x4D& parentWorld     = parent->GetWorldMatrix();
+        const Maths::QuatD    parentInvOrient = ExtractPureRotationQuat(parentWorld).Conjugate();
+        const Maths::Vec3D    parentLinearVel = parent->GetFrameLinearVelocity();
+        const Maths::Vec3D    parentAngVel    = parent->GetFrameAngularVelocity();
+        const Maths::Vec3D    worldOffset     = parentWorld.TransformDirection(GetLocalPosition());
+
+        m_localLinearVelocity  = parentInvOrient.Rotate(m_worldVelocity - parentLinearVel - parentAngVel.Cross(worldOffset));
+        m_localAngularVelocity = parentInvOrient.Rotate(m_angularVelocity - parentAngVel);
     }
 }

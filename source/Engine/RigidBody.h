@@ -39,6 +39,8 @@ namespace Sandbox3D::Engine
         // Spatial transform and collider overrides keeping orientation, scale, and inertia synchronised
         void SetPosition(const Maths::Vec3D& position) override;
         void SetWorldMatrix(const Maths::Mat4x4D& worldMatrix) override;
+        void SetLocalPosition(const Maths::Vec3D& localPosition) override;
+        void SetLocalMatrix(const Maths::Mat4x4D& localMatrix) override;
         void SetCollider(std::shared_ptr<Collider> collider) override;
         void RemoveCollider() noexcept override;
 
@@ -73,11 +75,13 @@ namespace Sandbox3D::Engine
         void SetOrientation(const Maths::QuatD& orientation) noexcept;
         [[nodiscard]] const Maths::QuatD& GetOrientation() const noexcept { return m_orientation; }
 
+        void SetVelocity(const Maths::Vec3D& velocity) noexcept override;
         void SetLinearVelocity(const Maths::Vec3D& velocity) noexcept { SetVelocity(velocity); }
         [[nodiscard]] const Maths::Vec3D& GetLinearVelocity() const noexcept { return GetVelocity(); }
 
-        void SetAngularVelocity(const Maths::Vec3D& angularVelocity) noexcept { m_angularVelocity = angularVelocity; }
+        void SetAngularVelocity(const Maths::Vec3D& angularVelocity) noexcept;
         [[nodiscard]] const Maths::Vec3D& GetAngularVelocity() const noexcept { return m_angularVelocity; }
+        [[nodiscard]] Maths::Vec3D GetFrameAngularVelocity() const noexcept override { return m_angularVelocity; }
 
         [[nodiscard]] Maths::Vec3D GetPointVelocity(const Maths::Vec3D& worldPoint) const noexcept;
         [[nodiscard]] Maths::Vec3D GetAngularMomentum() const noexcept;
@@ -87,6 +91,23 @@ namespace Sandbox3D::Engine
 
         void SetAngularDamping(double damping) noexcept;
         [[nodiscard]] double GetAngularDamping() const noexcept { return m_angularDamping; }
+
+        // Modular parent-relative local reference frame configuration and state
+        void SetUseLocalReferenceFrame(bool enabled) noexcept;
+        [[nodiscard]] bool UsesLocalReferenceFrame() const noexcept { return m_useLocalReferenceFrame; }
+        [[nodiscard]] bool IsOperatingInLocalFrame() const noexcept { return m_useLocalReferenceFrame && HasParent(); }
+
+        void SetApplyInertialFrameForces(bool enabled) noexcept { m_applyInertialFrameForces = enabled; }
+        [[nodiscard]] bool AppliesInertialFrameForces() const noexcept { return m_applyInertialFrameForces; }
+
+        void SetLocalOrientation(const Maths::QuatD& localOrientation) noexcept;
+        [[nodiscard]] const Maths::QuatD& GetLocalOrientation() const noexcept { return m_localOrientation; }
+
+        void SetLocalLinearVelocity(const Maths::Vec3D& localVelocity) noexcept;
+        [[nodiscard]] const Maths::Vec3D& GetLocalLinearVelocity() const noexcept { return m_localLinearVelocity; }
+
+        void SetLocalAngularVelocity(const Maths::Vec3D& localAngularVelocity) noexcept;
+        [[nodiscard]] const Maths::Vec3D& GetLocalAngularVelocity() const noexcept { return m_localAngularVelocity; }
 
         // Force, torque, and instantaneous impulse accumulation (SI units: N, N * m, N * s)
         void AddForce(const Maths::Vec3D& worldForce) noexcept;
@@ -119,12 +140,18 @@ namespace Sandbox3D::Engine
         [[nodiscard]] static Maths::Mat3x3D ComputeSolidCapsuleInertia(double massKg, double radius, double cylinderHeight) noexcept;
 
     protected:
+        void OnWorldTransformUpdated() noexcept override;
+
         // Subclasses returning true from UsesCustomRenderItems populate multi-part or custom-LOD RenderItems in BuildCustomRenderItems
         [[nodiscard]] virtual bool UsesCustomRenderItems() const noexcept { return false; }
         virtual void BuildCustomRenderItems(std::vector<Renderer::RenderItem>& outItems) const;
 
         void SynchroniseWorldMatrixFromOrientation(const Maths::Vec3D& position) noexcept;
-        void ExtractOrientationAndScaleFromWorldMatrix() noexcept;
+        void SynchroniseLocalMatrixFromOrientation(const Maths::Vec3D& localPosition) noexcept;
+        void ExtractOrientationFromWorldMatrix() noexcept;
+        void ExtractLocalOrientationAndScaleFromLocalMatrix() noexcept;
+        void RefreshWorldVelocitiesFromLocalFrame() noexcept;
+        void RefreshLocalVelocitiesFromWorldFrame() noexcept;
 
     protected:
         double                                    m_mass{ DefaultMassKg };
@@ -133,8 +160,11 @@ namespace Sandbox3D::Engine
         Maths::Mat3x3D                            m_localInverseInertiaTensor{ Maths::Mat3x3D::Identity() };
         Maths::Vec3D                              m_centerOfMassOffset{ 0.0, 0.0, 0.0 };
         Maths::QuatD                              m_orientation{ Maths::QuatD::Identity() };
+        Maths::QuatD                              m_localOrientation{ Maths::QuatD::Identity() };
         Maths::Vec3D                              m_localScale{ 1.0, 1.0, 1.0 };
         Maths::Vec3D                              m_angularVelocity{ 0.0, 0.0, 0.0 };
+        Maths::Vec3D                              m_localLinearVelocity{ 0.0, 0.0, 0.0 };
+        Maths::Vec3D                              m_localAngularVelocity{ 0.0, 0.0, 0.0 };
         Maths::Vec3D                              m_accumulatedForce{ 0.0, 0.0, 0.0 };
         Maths::Vec3D                              m_accumulatedTorque{ 0.0, 0.0, 0.0 };
         double                                    m_linearDamping{ 0.0 };
@@ -142,6 +172,8 @@ namespace Sandbox3D::Engine
         bool                                      m_isKinematic{ false };
         bool                                      m_lockRotation{ false };
         bool                                      m_autoComputeInertia{ true };
+        bool                                      m_useLocalReferenceFrame{ true };
+        bool                                      m_applyInertialFrameForces{ false };
         mutable std::vector<Renderer::RenderItem> m_customRenderItems;
     };
 }

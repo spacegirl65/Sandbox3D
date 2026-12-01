@@ -80,9 +80,12 @@ namespace Sandbox3D::Engine
         [[nodiscard]] Maths::Vec3D GetHeadPosition() const noexcept;
         [[nodiscard]] Maths::Vec3D GetEyePosition() const noexcept;
 
+    protected:
+        void OnWorldTransformUpdated() noexcept override;
+
     private:
         void SynchroniseTransforms() noexcept;
-        void SynchroniseCamera() noexcept;
+        void SynchroniseHeadAndCamera() noexcept;
 
     private:
         std::unique_ptr<Camera> m_camera;
