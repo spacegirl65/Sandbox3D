@@ -126,24 +126,21 @@ namespace Sandbox3D::Engine
             return;
         }
 
-        // Update spatial position based on current linear velocity
-        Maths::Vec3D pos = m_worldMatrix.GetTranslation();
-        pos += m_worldVelocity * dt;
-        m_worldMatrix.SetTranslation(pos);
-
-        SynchroniseRenderItem();
+        // Update spatial position based on current linear velocity when moving
+        if (!m_worldVelocity.IsZero())
+        {
+            SetPosition(GetPosition() + m_worldVelocity * dt);
+        }
     }
 
     void Body::SetPosition(const Maths::Vec3D& position)
     {
         Base::SetPosition(position);
-        SynchroniseRenderItem();
     }
 
     void Body::SetWorldMatrix(const Maths::Mat4x4D& worldMatrix)
     {
         Base::SetWorldMatrix(worldMatrix);
-        SynchroniseRenderItem();
     }
 
     void Body::SetVisible(bool visible) noexcept
@@ -356,6 +353,11 @@ namespace Sandbox3D::Engine
         m_orbitState.reset();
     }
 
+    void Body::OnWorldTransformUpdated() noexcept
+    {
+        SynchroniseRenderItem();
+    }
+
     void Body::SynchroniseRenderItem() const noexcept
     {
         m_renderItem.meshHandle     = m_meshHandle;
@@ -366,5 +368,6 @@ namespace Sandbox3D::Engine
         m_renderItem.lightChannels  = m_lightChannels;
         m_renderItem.isVisible      = m_isVisible;
         m_renderItem.name           = m_name;
+        m_renderItem.owner          = this;
     }
 }

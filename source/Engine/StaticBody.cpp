@@ -150,6 +150,13 @@ namespace Sandbox3D::Engine
         return m_cachedWorldSphere;
     }
 
+    void StaticBody::OnWorldTransformUpdated() noexcept
+    {
+        Body::OnWorldTransformUpdated();
+        InvalidateCachedBounds();
+        ++m_staticStateRevision;
+    }
+
     void StaticBody::InvalidateCachedBounds() noexcept
     {
         m_boundsDirty = true;

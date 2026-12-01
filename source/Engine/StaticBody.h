@@ -56,6 +56,9 @@ namespace Sandbox3D::Engine
         [[nodiscard]] uint64_t GetStaticStateRevision() const noexcept { return m_staticStateRevision; }
         void InvalidateCachedBounds() noexcept;
 
+    protected:
+        void OnWorldTransformUpdated() noexcept override;
+
     private:
         void RefreshCachedBoundsIfNeeded() const noexcept;
 

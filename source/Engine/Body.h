@@ -110,6 +110,7 @@ namespace Sandbox3D::Engine
         // Kinematics and world velocity (Vec3)
         [[nodiscard]] const Maths::Vec3D& GetVelocity() const noexcept { return m_worldVelocity; }
         virtual void SetVelocity(const Maths::Vec3D& velocity) noexcept { m_worldVelocity = velocity; }
+        [[nodiscard]] Maths::Vec3D GetFrameLinearVelocity() const noexcept override { return m_worldVelocity; }
 
         // Optional pure-data orbital state
         [[nodiscard]] bool HasOrbitState() const noexcept { return m_orbitState.has_value(); }
@@ -132,6 +133,7 @@ namespace Sandbox3D::Engine
         [[nodiscard]] std::span<const Renderer::RenderItem> GetRenderItems() const noexcept override;
 
     protected:
+        void OnWorldTransformUpdated() noexcept override;
         void SynchroniseRenderItem() const noexcept;
         void AssignDefaultMaterial();
 
