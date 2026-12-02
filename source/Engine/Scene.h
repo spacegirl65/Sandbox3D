@@ -5,9 +5,12 @@
 #include "Base.h"
 #include "Body.h"
 #include "Camera.h"
+#include "CelestialBody.h"
 #include "Character.h"
 #include "Light.h"
 #include "RigidBody.h"
+#include "SceneSnapshot.h"
+#include "Star.h"
 #include "StaticBody.h"
 #include "UpdateContext.h"
 #include "Renderer/RenderItem.h"
@@ -22,87 +25,6 @@
 
 namespace Sandbox3D::Engine
 {
-    // Captures per-entity state for play-session snapshot and restore
-    struct ObjectSnapshot
-    {
-        std::shared_ptr<Base> object;
-        std::string           name;
-        bool                  isActive{ true };
-        bool                  isVisible{ true };
-        Maths::Mat4x4D        worldMatrix{ Maths::Mat4x4D::Identity() };
-        Maths::Mat4x4D        localMatrix{ Maths::Mat4x4D::Identity() };
-        std::weak_ptr<Base>   parent;
-
-        bool                             hasBody{ false };
-        AssetHandle<Renderer::Mesh>      meshHandle{};
-        AssetHandle<Material>            materialHandle{};
-        std::shared_ptr<Renderer::Mesh>  mesh;
-        std::shared_ptr<Collider>        collider;
-        std::shared_ptr<Material>        material;
-        uint32_t                         lightChannels{ LightChannel::Default };
-        Maths::Vec3D                     velocity{ 0.0, 0.0, 0.0 };
-        bool                             isGrounded{ false };
-
-        bool                             hasRigidBody{ false };
-        double                           mass{ RigidBody::DefaultMassKg };
-        Maths::Mat3x3D                   localInertiaTensor{ Maths::Mat3x3D::Identity() };
-        Maths::Vec3D                     centerOfMassOffset{ 0.0, 0.0, 0.0 };
-        Maths::Vec3D                     angularVelocity{ 0.0, 0.0, 0.0 };
-        double                           linearDamping{ 0.0 };
-        double                           angularDamping{ 0.0 };
-        bool                             isKinematic{ false };
-        bool                             lockRotation{ false };
-        bool                             autoComputeInertia{ true };
-        bool                             useLocalReferenceFrame{ true };
-        bool                             applyInertialFrameForces{ false };
-        Maths::Vec3D                     localLinearVelocity{ 0.0, 0.0, 0.0 };
-        Maths::Vec3D                     localAngularVelocity{ 0.0, 0.0, 0.0 };
-
-        bool                             hasCharacter{ false };
-        double                           headPivotHeight{ 0.0 };
-        double                           eyeDistance{ 0.0 };
-        Maths::Vec3D                     eyeOffset{ 0.0, 0.0, 0.0 };
-        double                           yaw{ 0.0 };
-        double                           pitch{ 0.0 };
-
-        bool                             hasCamera{ false };
-        bool                             isPerspective{ true };
-        float                            fovY{ 0.0f };
-        float                            aspectRatio{ 1.0f };
-        float                            nearZ{ 0.1f };
-        float                            farZ{ 1000.0f };
-        float                            orthoWidth{ 16.0f };
-        float                            orthoHeight{ 9.0f };
-        Maths::Vec3D                     cameraTarget{ 0.0, 0.0, 0.0 };
-        Maths::Vec3D                     cameraUp{ 0.0, 1.0, 0.0 };
-
-        bool                             hasLight{ false };
-        LightType                        lightType{ LightType::Directional };
-        uint32_t                         lightChannelMask{ LightChannel::All };
-        Maths::Vec4                      lightColor{ 1.0f, 1.0f, 1.0f, 1.0f };
-        Maths::Vec4                      lightAmbient{ 0.0f, 0.0f, 0.0f, 1.0f };
-        Maths::Vec4                      lightAttenuation{ 1.0f, 0.0f, 0.0f, 0.0f };
-        float                            colourTemperature{ 6500.0f };
-        float                            intensity{ 1.0f };
-        float                            range{ 100.0f };
-        float                            innerSpotAngle{ 0.5f };
-        float                            outerSpotAngle{ 0.7f };
-    };
-
-    // Captures full scene membership and entity states before a play session
-    struct SceneSnapshot
-    {
-        std::string                                          name;
-        std::vector<ObjectSnapshot>                          objectSnapshots;
-        std::vector<std::shared_ptr<Base>>  objects;
-        std::vector<std::shared_ptr<Body>>  bodies;
-        std::vector<std::shared_ptr<Light>> lights;
-        std::shared_ptr<Camera>             camera;
-        std::shared_ptr<Character>          character;
-        std::shared_ptr<Light>              sunLight;
-        std::vector<Renderer::RenderItem>   renderItems;
-    };
-
     // Represents a 3D scene responsible solely for object creation, storage, lookup, and lifetime management
     class Scene final
     {
@@ -211,6 +133,9 @@ namespace Sandbox3D::Engine
         void SetCharacter(std::shared_ptr<Character> character) noexcept { m_character = std::move(character); }
         [[nodiscard]] std::shared_ptr<Character> GetCharacter() const noexcept { return m_character; }
 
+        void SetStar(std::shared_ptr<Star> star) noexcept { m_star = std::move(star); }
+        [[nodiscard]] std::shared_ptr<Star> GetStar() const noexcept { return m_star; }
+
         void UpdateObjects(const UpdateContext& context);
 
         [[nodiscard]] SceneSnapshot CaptureSnapshot() const;
@@ -230,6 +155,7 @@ namespace Sandbox3D::Engine
         std::shared_ptr<Camera>            m_camera;
         std::shared_ptr<Character>         m_character;
         std::shared_ptr<Light>             m_sunLight;
+        std::shared_ptr<Star>              m_star;
 
         std::vector<Renderer::RenderItem>                    m_renderItems;
         mutable std::vector<Renderer::RenderItem>            m_cachedStaticRenderItems;

@@ -46,6 +46,13 @@ namespace Sandbox3D::Engine
                 m_lights.push_back(std::move(light));
             }
         }
+        if (auto star = std::dynamic_pointer_cast<Star>(object))
+        {
+            if (!m_star)
+            {
+                m_star = std::move(star);
+            }
+        }
     }
 
     void Scene::AddBody(std::shared_ptr<Body> body)
@@ -80,6 +87,10 @@ namespace Sandbox3D::Engine
         if (m_sunLight && m_sunLight->GetName() == name)
         {
             m_sunLight.reset();
+        }
+        if (m_star && m_star->GetName() == name)
+        {
+            m_star.reset();
         }
     }
 
@@ -128,6 +139,10 @@ namespace Sandbox3D::Engine
         if (m_sunLight && shouldRemove(m_sunLight->GetId()))
         {
             m_sunLight.reset();
+        }
+        if (m_star && shouldRemove(m_star->GetId()))
+        {
+            m_star.reset();
         }
     }
 
@@ -373,6 +388,7 @@ namespace Sandbox3D::Engine
         snapshot.camera      = m_camera;
         snapshot.character   = m_character;
         snapshot.sunLight    = m_sunLight;
+        snapshot.star        = m_star;
         snapshot.renderItems = m_renderItems;
 
         snapshot.objectSnapshots.reserve(m_objects.size());
@@ -462,6 +478,28 @@ namespace Sandbox3D::Engine
                 entry.outerSpotAngle    = light->GetOuterSpotAngle();
             }
 
+            if (const auto* celestial = dynamic_cast<const CelestialBody*>(obj.get()))
+            {
+                entry.hasCelestialBody              = true;
+                entry.gravitationalParameter        = celestial->GetGravitationalParameter();
+                entry.meanRadius                    = celestial->GetMeanRadius();
+                entry.axialTiltRadians              = celestial->GetAxialTilt();
+                entry.siderealRotationPeriodSeconds = celestial->GetSiderealRotationPeriod();
+                entry.primeMeridianAtEpochRadians   = celestial->GetPrimeMeridianAtEpoch();
+                entry.rotationPhaseRadians          = celestial->GetRotationPhase();
+                entry.sphereOfInfluenceOverride     = celestial->GetSphereOfInfluenceOverride();
+                entry.axialRotationEnabled          = celestial->IsAxialRotationEnabled();
+                entry.hasSphereOfInfluenceOverride  = celestial->HasSphereOfInfluenceOverride();
+            }
+
+            if (const auto* star = dynamic_cast<const Star*>(obj.get()))
+            {
+                entry.hasStar                    = true;
+                entry.luminosityWatts            = star->GetLuminosity();
+                entry.effectiveTemperatureKelvin = star->GetEffectiveTemperature();
+                entry.starSunLight               = star->GetSunLight();
+            }
+
             snapshot.objectSnapshots.push_back(std::move(entry));
         }
 
@@ -477,6 +515,7 @@ namespace Sandbox3D::Engine
         m_camera      = snapshot.camera;
         m_character   = snapshot.character;
         m_sunLight    = snapshot.sunLight;
+        m_star        = snapshot.star;
         m_renderItems = snapshot.renderItems;
 
         // Clear parent/child links on restored objects before re-establishing the pre-play hierarchy
@@ -650,6 +689,38 @@ namespace Sandbox3D::Engine
                     light->SetIntensity(entry.intensity);
                     light->SetRange(entry.range);
                     light->SetSpotAngles(entry.innerSpotAngle, entry.outerSpotAngle);
+                }
+            }
+
+            if (entry.hasCelestialBody)
+            {
+                if (auto* celestial = dynamic_cast<CelestialBody*>(entry.object.get()))
+                {
+                    celestial->SetGravitationalParameter(entry.gravitationalParameter);
+                    celestial->SetMeanRadius(entry.meanRadius);
+                    celestial->SetSiderealRotationPeriod(entry.siderealRotationPeriodSeconds);
+                    celestial->SetPrimeMeridianAtEpoch(entry.primeMeridianAtEpochRadians);
+                    celestial->SetAxialRotationEnabled(entry.axialRotationEnabled);
+                    if (entry.hasSphereOfInfluenceOverride)
+                    {
+                        celestial->SetSphereOfInfluenceRadius(entry.sphereOfInfluenceOverride);
+                    }
+                    else
+                    {
+                        celestial->ClearSphereOfInfluenceOverride();
+                    }
+                    celestial->SetAxialTilt(entry.axialTiltRadians);
+                    celestial->SetRotationPhase(entry.rotationPhaseRadians);
+                }
+            }
+
+            if (entry.hasStar)
+            {
+                if (auto* star = dynamic_cast<Star*>(entry.object.get()))
+                {
+                    star->SetLuminosity(entry.luminosityWatts);
+                    star->SetEffectiveTemperature(entry.effectiveTemperatureKelvin);
+                    star->SetSunLight(entry.starSunLight.lock());
                 }
             }
         }
