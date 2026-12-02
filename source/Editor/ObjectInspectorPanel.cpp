@@ -6,10 +6,15 @@
 #include "Engine/Base.h"
 #include "Engine/Body.h"
 #include "Engine/Camera.h"
+#include "Engine/CelestialBody.h"
 #include "Engine/Collider.h"
 #include "Engine/Light.h"
 #include "Engine/LightChannel.h"
+#include "Engine/Planetoid.h"
+#include "Engine/RigidBody.h"
 #include "Engine/Scene.h"
+#include "Engine/Star.h"
+#include "Maths/PhysicalConstants.h"
 #include "Renderer/Material.h"
 #include "Renderer/Mesh.h"
 #include "Renderer/Texture.h"
@@ -1098,6 +1103,661 @@ namespace Sandbox3D::Editor
                 ImGui::EndTable();
             }
         }
+
+        [[nodiscard]] const char* FormatConicTypeName(Maths::ConicType conicType) noexcept
+        {
+            switch (conicType)
+            {
+            case Maths::ConicType::Circular:   return "Circular";
+            case Maths::ConicType::Elliptical: return "Elliptical";
+            case Maths::ConicType::Parabolic:  return "Parabolic";
+            case Maths::ConicType::Hyperbolic: return "Hyperbolic";
+            default:                           return "Unknown";
+            }
+        }
+
+        [[nodiscard]] std::string FormatDurationReadable(double seconds)
+        {
+            if (!std::isfinite(seconds) || seconds <= 0.0)
+            {
+                return "Unbound";
+            }
+            if (seconds >= Maths::PhysicalConstants::JulianYearSeconds)
+            {
+                return std::format("{:.3f} yr", seconds / Maths::PhysicalConstants::JulianYearSeconds);
+            }
+            if (seconds >= Maths::PhysicalConstants::JulianDaySeconds)
+            {
+                return std::format("{:.2f} d", seconds / Maths::PhysicalConstants::JulianDaySeconds);
+            }
+            constexpr double secondsPerHour = 3600.0;
+            if (seconds >= secondsPerHour)
+            {
+                return std::format("{:.2f} h", seconds / secondsPerHour);
+            }
+            return std::format("{:.2f} s", seconds);
+        }
+
+        void DrawOrbitStateSection(Engine::Body& body, EditorContext& context, ImFont* italicFont)
+        {
+            if (!body.HasOrbitState())
+            {
+                if (ImGui::Button("Add Orbit State", ImVec2(ImGui::GetContentRegionAvail().x, 0.0f)))
+                {
+                    Engine::OrbitState initialOrbit{};
+                    if (context.scene)
+                    {
+                        if (const auto star = context.scene->GetStar(); star && star.get() != &body)
+                        {
+                            initialOrbit.parentBodyId        = star->GetId();
+                            initialOrbit.parentBody          = star;
+                            initialOrbit.elements.centralMu  = star->GetGravitationalParameter();
+                        }
+                    }
+                    initialOrbit.elements.semiMajorAxis = Maths::PhysicalConstants::AstronomicalUnit;
+                    body.SetOrbitState(initialOrbit);
+                    if (context.scene)
+                    {
+                        context.scene->EvaluateBodyOrbit(body, context.scene->GetOrbitalEpoch());
+                    }
+                }
+                return;
+            }
+
+            if (!ImGui::CollapsingHeader("Orbit State", ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                return;
+            }
+
+            Engine::OrbitState* orbit = body.GetOrbitStateMutable();
+            if (!orbit)
+            {
+                return;
+            }
+
+            bool orbitEdited = false;
+
+            if (BeginInspectorTable("##OrbitStateTable"))
+            {
+                InspectorRow("Enabled");
+                if (ImGui::Checkbox("##OrbitEnabled", &orbit->enabled))
+                {
+                    orbitEdited = true;
+                }
+
+                if (context.scene)
+                {
+                    InspectorRow("Primary Body");
+                    std::vector<std::shared_ptr<Engine::Base>> candidatePrimaries;
+                    std::vector<std::string> candidateLabels;
+                    candidateLabels.emplace_back("None (Origin)");
+
+                    const auto currentParent = orbit->parentBody.lock();
+                    const uint32_t currentParentId = currentParent ? currentParent->GetId() : orbit->parentBodyId;
+                    std::string previewLabel = "None (Origin)";
+
+                    for (const auto& obj : context.scene->GetObjects())
+                    {
+                        if (!obj || obj.get() == &body || dynamic_cast<const Engine::Body*>(obj.get()) == nullptr)
+                        {
+                            continue;
+                        }
+                        candidatePrimaries.push_back(obj);
+                        std::string label = obj->GetName().empty() ? std::format("Object {}", obj->GetId()) : obj->GetName();
+                        if (obj->GetId() == currentParentId)
+                        {
+                            previewLabel = label;
+                        }
+                        candidateLabels.push_back(std::move(label));
+                    }
+
+                    std::vector<SearchableOption> primaryOptions;
+                    primaryOptions.reserve(candidateLabels.size());
+                    primaryOptions.push_back({ candidateLabels[0].c_str(), currentParentId == 0u });
+                    for (size_t i = 0; i < candidatePrimaries.size(); ++i)
+                    {
+                        primaryOptions.push_back({
+                            candidateLabels[i + 1].c_str(),
+                            candidatePrimaries[i]->GetId() == currentParentId
+                        });
+                    }
+
+                    const int pickedPrimary = DrawSearchableCombo("##OrbitPrimary", previewLabel.c_str(), primaryOptions, 6, italicFont);
+                    if (pickedPrimary == 0 && currentParentId != 0u)
+                    {
+                        orbit->parentBodyId = 0u;
+                        orbit->parentBody.reset();
+                        orbitEdited = true;
+                    }
+                    else if (pickedPrimary > 0)
+                    {
+                        const auto& chosen = candidatePrimaries[static_cast<size_t>(pickedPrimary - 1)];
+                        if (chosen->GetId() != currentParentId)
+                        {
+                            orbit->parentBodyId = chosen->GetId();
+                            orbit->parentBody   = chosen;
+                            if (const auto* celestial = dynamic_cast<const Engine::CelestialBody*>(chosen.get()))
+                            {
+                                orbit->elements.centralMu = celestial->GetGravitationalParameter();
+                            }
+                            orbitEdited = true;
+                        }
+                    }
+                }
+
+                InspectorRow("Central GM");
+                double centralMu = orbit->elements.centralMu;
+                constexpr double minMu = 0.0;
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+                if (ImGui::DragScalar("##OrbitCentralMu", ImGuiDataType_Double, &centralMu, 1.0e9f, &minMu, nullptr, "%.4e m^3/s^2"))
+                {
+                    orbit->elements.centralMu = std::max(0.0, centralMu);
+                    orbitEdited = true;
+                }
+
+                InspectorRow("Semi-Major (AU)");
+                double semiMajorAu = Maths::PhysicalConstants::MetresToAu(orbit->elements.semiMajorAxis);
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+                if (ImGui::DragScalar("##OrbitSemiMajorAu", ImGuiDataType_Double, &semiMajorAu, 0.01f, nullptr, nullptr, "%.6f AU"))
+                {
+                    orbit->elements.semiMajorAxis = Maths::PhysicalConstants::AuToMetres(semiMajorAu);
+                    orbitEdited = true;
+                }
+
+                InspectorRow("Semi-Major (m)");
+                double semiMajorM = orbit->elements.semiMajorAxis;
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+                if (ImGui::DragScalar("##OrbitSemiMajorM", ImGuiDataType_Double, &semiMajorM, 1000.0f, nullptr, nullptr, "%.1f m"))
+                {
+                    orbit->elements.semiMajorAxis = semiMajorM;
+                    orbitEdited = true;
+                }
+
+                InspectorRow("Eccentricity");
+                double eccentricity = orbit->elements.eccentricity;
+                constexpr double minEcc = 0.0;
+                constexpr double maxEcc = 10.0;
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+                if (ImGui::DragScalar("##OrbitEcc", ImGuiDataType_Double, &eccentricity, 0.001f, &minEcc, &maxEcc, "%.5f"))
+                {
+                    orbit->elements.eccentricity = std::max(0.0, eccentricity);
+                    orbitEdited = true;
+                }
+
+                InspectorRow("Inclination");
+                double inclDeg = Maths::ToDegrees(orbit->elements.inclination);
+                constexpr double minInclDeg = 0.0;
+                constexpr double maxInclDeg = 180.0;
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+                if (ImGui::DragScalar("##OrbitIncl", ImGuiDataType_Double, &inclDeg, 0.1f, &minInclDeg, &maxInclDeg, "%.3f deg"))
+                {
+                    orbit->elements.inclination = Maths::ToRadians(std::clamp(inclDeg, minInclDeg, maxInclDeg));
+                    orbitEdited = true;
+                }
+
+                InspectorRow("Ascending Node");
+                double ascNodeDeg = Maths::ToDegrees(orbit->elements.longitudeOfAscendingNode);
+                constexpr double minAngleDeg = 0.0;
+                constexpr double maxAngleDeg = 360.0;
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+                if (ImGui::DragScalar("##OrbitOmega", ImGuiDataType_Double, &ascNodeDeg, 0.25f, &minAngleDeg, &maxAngleDeg, "%.3f deg"))
+                {
+                    orbit->elements.longitudeOfAscendingNode = Maths::ToRadians(ascNodeDeg);
+                    orbitEdited = true;
+                }
+
+                InspectorRow("Arg. Periapsis");
+                double argPeriDeg = Maths::ToDegrees(orbit->elements.argumentOfPeriapsis);
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+                if (ImGui::DragScalar("##OrbitArgPeri", ImGuiDataType_Double, &argPeriDeg, 0.25f, &minAngleDeg, &maxAngleDeg, "%.3f deg"))
+                {
+                    orbit->elements.argumentOfPeriapsis = Maths::ToRadians(argPeriDeg);
+                    orbitEdited = true;
+                }
+
+                InspectorRow("Periapsis Epoch");
+                double periEpoch = orbit->elements.periapsisEpoch;
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+                if (ImGui::DragScalar("##OrbitPeriEpoch", ImGuiDataType_Double, &periEpoch, 60.0f, nullptr, nullptr, "%.1f s"))
+                {
+                    orbit->elements.periapsisEpoch = periEpoch;
+                    orbitEdited = true;
+                }
+
+                InspectorRow("Regime / Period");
+                ImGui::AlignTextToFramePadding();
+                const std::string periodText = FormatDurationReadable(orbit->elements.GetOrbitalPeriod());
+                ImGui::TextDisabled("%s  |  %s", FormatConicTypeName(orbit->elements.GetConicType()), periodText.c_str());
+
+                ImGui::EndTable();
+            }
+
+            if (orbitEdited)
+            {
+                orbit->elementsDirty = true;
+                orbit->stateDirty    = true;
+                if (context.scene && orbit->enabled)
+                {
+                    context.scene->EvaluateBodyOrbit(body, context.scene->GetOrbitalEpoch());
+                }
+            }
+
+            if (ImGui::Button("Remove Orbit State", ImVec2(ImGui::GetContentRegionAvail().x, 0.0f)))
+            {
+                body.ClearOrbitState();
+            }
+        }
+
+        void DrawRigidBodySection(Engine::RigidBody& rigidBody)
+        {
+            if (!ImGui::CollapsingHeader("Rigid Body", ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                return;
+            }
+
+            if (BeginInspectorTable("##RigidBodyTable"))
+            {
+                InspectorRow("Mass (kg)");
+                double mass = rigidBody.GetMass();
+                constexpr double minMass = 0.0;
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+                if (ImGui::DragScalar("##RbMass", ImGuiDataType_Double, &mass, 1.0f, &minMass, nullptr, FormatUpTo3Decimals(mass)))
+                {
+                    rigidBody.SetMass(std::max(0.0, mass));
+                }
+
+                InspectorRow("Simulation");
+                bool isKinematic  = rigidBody.IsKinematic();
+                bool lockRotation = rigidBody.IsRotationLocked();
+                bool autoInertia  = rigidBody.IsAutoComputeInertiaEnabled();
+                if (ImGui::Checkbox("Kinematic##Rb", &isKinematic))
+                {
+                    rigidBody.SetKinematic(isKinematic);
+                }
+                ImGui::SameLine();
+                if (ImGui::Checkbox("Lock Rot##Rb", &lockRotation))
+                {
+                    rigidBody.SetLockRotation(lockRotation);
+                }
+                ImGui::SameLine();
+                if (ImGui::Checkbox("Auto I##Rb", &autoInertia))
+                {
+                    rigidBody.SetAutoComputeInertia(autoInertia);
+                }
+
+                InspectorRow("Centre of Mass");
+                const Maths::Vec3D currentCom = rigidBody.GetCenterOfMassOffset();
+                double com[3] = { currentCom.x, currentCom.y, currentCom.z };
+                if (DragDoublesFormatted("##RbCom", com, 3, 0.02f))
+                {
+                    rigidBody.SetCenterOfMassOffset(Maths::Vec3D(com[0], com[1], com[2]));
+                }
+
+                InspectorRow("Angular Vel");
+                const Maths::Vec3D currentAngVel = rigidBody.GetAngularVelocity();
+                double angVel[3] = { currentAngVel.x, currentAngVel.y, currentAngVel.z };
+                if (DragDoublesFormatted("##RbAngVel", angVel, 3, 0.05f))
+                {
+                    rigidBody.SetAngularVelocity(Maths::Vec3D(angVel[0], angVel[1], angVel[2]));
+                }
+
+                InspectorRow("Damping (Lin/Ang)");
+                double damping[2] = { rigidBody.GetLinearDamping(), rigidBody.GetAngularDamping() };
+                constexpr double minDamping = 0.0;
+                if (DragDoublesFormatted("##RbDamping", damping, 2, 0.01f, &minDamping))
+                {
+                    rigidBody.SetLinearDamping(damping[0]);
+                    rigidBody.SetAngularDamping(damping[1]);
+                }
+
+                InspectorRow("Local Frame");
+                bool useLocalFrame    = rigidBody.UsesLocalReferenceFrame();
+                bool inertialForces   = rigidBody.AppliesInertialFrameForces();
+                if (ImGui::Checkbox("Parent Relative##Rb", &useLocalFrame))
+                {
+                    rigidBody.SetUseLocalReferenceFrame(useLocalFrame);
+                }
+                ImGui::SameLine();
+                if (ImGui::Checkbox("Coriolis/Centrifugal##Rb", &inertialForces))
+                {
+                    rigidBody.SetApplyInertialFrameForces(inertialForces);
+                }
+
+                if (rigidBody.IsOperatingInLocalFrame())
+                {
+                    InspectorRow("Local Lin. Vel");
+                    const Maths::Vec3D localLin = rigidBody.GetLocalLinearVelocity();
+                    double lVel[3] = { localLin.x, localLin.y, localLin.z };
+                    if (DragDoublesFormatted("##RbLocalLinVel", lVel, 3, 0.1f))
+                    {
+                        rigidBody.SetLocalLinearVelocity(Maths::Vec3D(lVel[0], lVel[1], lVel[2]));
+                    }
+
+                    InspectorRow("Local Ang. Vel");
+                    const Maths::Vec3D localAng = rigidBody.GetLocalAngularVelocity();
+                    double lAng[3] = { localAng.x, localAng.y, localAng.z };
+                    if (DragDoublesFormatted("##RbLocalAngVel", lAng, 3, 0.05f))
+                    {
+                        rigidBody.SetLocalAngularVelocity(Maths::Vec3D(lAng[0], lAng[1], lAng[2]));
+                    }
+                }
+
+                ImGui::EndTable();
+            }
+        }
+
+        void DrawCelestialBodySection(Engine::CelestialBody& celestial)
+        {
+            if (!ImGui::CollapsingHeader("Celestial Body", ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                return;
+            }
+
+            if (BeginInspectorTable("##CelestialBodyTable"))
+            {
+                InspectorRow("Std. GM");
+                double mu = celestial.GetGravitationalParameter();
+                constexpr double minMu = 0.0;
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+                if (ImGui::DragScalar("##CbMu", ImGuiDataType_Double, &mu, 1.0e8f, &minMu, nullptr, "%.5e m^3/s^2"))
+                {
+                    celestial.SetGravitationalParameter(std::max(0.0, mu));
+                }
+
+                InspectorRow("Mass (kg)");
+                double mass = celestial.GetMass();
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+                if (ImGui::DragScalar("##CbMass", ImGuiDataType_Double, &mass, 1.0e18f, &minMu, nullptr, "%.5e kg"))
+                {
+                    celestial.SetMass(std::max(0.0, mass));
+                }
+
+                InspectorRow("Mean Radius");
+                double meanRadius = celestial.GetMeanRadius();
+                constexpr double minRadius = Engine::CelestialBody::MinPositiveRadiusMetres;
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+                if (ImGui::DragScalar("##CbMeanRadius", ImGuiDataType_Double, &meanRadius, 1000.0f, &minRadius, nullptr, "%.1f m"))
+                {
+                    celestial.SetMeanRadius(std::max(minRadius, meanRadius));
+                }
+
+                InspectorRow("Surface g / v_esc");
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextDisabled(
+                    "%.3f m/s^2  |  %.1f m/s",
+                    celestial.GetSurfaceGravity(),
+                    celestial.GetSurfaceEscapeSpeed()
+                );
+
+                InspectorRow("Axial Tilt");
+                double tiltDeg = Maths::ToDegrees(celestial.GetAxialTilt());
+                constexpr double minTilt = -180.0;
+                constexpr double maxTilt = 180.0;
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+                if (ImGui::DragScalar("##CbAxialTilt", ImGuiDataType_Double, &tiltDeg, 0.1f, &minTilt, &maxTilt, "%.3f deg"))
+                {
+                    celestial.SetAxialTilt(Maths::ToRadians(tiltDeg));
+                }
+
+                InspectorRow("Sidereal Period");
+                double periodSec = celestial.GetSiderealRotationPeriod();
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+                if (ImGui::DragScalar("##CbSiderealPeriod", ImGuiDataType_Double, &periodSec, 60.0f, nullptr, nullptr, "%.2f s"))
+                {
+                    celestial.SetSiderealRotationPeriod(periodSec);
+                }
+
+                InspectorRow("Spin Phase");
+                double phaseDeg = Maths::ToDegrees(celestial.GetRotationPhase());
+                bool spinEnabled = celestial.IsAxialRotationEnabled();
+                if (ImGui::Checkbox("##CbSpinEnabled", &spinEnabled))
+                {
+                    celestial.SetAxialRotationEnabled(spinEnabled);
+                }
+                ImGui::SameLine();
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+                if (ImGui::DragScalar("##CbPhaseDeg", ImGuiDataType_Double, &phaseDeg, 0.5f, nullptr, nullptr, "%.2f deg"))
+                {
+                    celestial.SetRotationPhase(Maths::ToRadians(phaseDeg));
+                }
+
+                InspectorRow("Laplace SOI");
+                bool overrideSoi = celestial.HasSphereOfInfluenceOverride();
+                if (ImGui::Checkbox("Override##CbSoi", &overrideSoi))
+                {
+                    if (overrideSoi)
+                    {
+                        const double currentSoi = celestial.GetSphereOfInfluenceRadius();
+                        celestial.SetSphereOfInfluenceRadius(std::isfinite(currentSoi) && currentSoi > 0.0 ? currentSoi : 1.0e8);
+                    }
+                    else
+                    {
+                        celestial.ClearSphereOfInfluenceOverride();
+                    }
+                }
+                ImGui::SameLine();
+                if (celestial.HasSphereOfInfluenceOverride())
+                {
+                    double soiOverride = celestial.GetSphereOfInfluenceOverride();
+                    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+                    if (ImGui::DragScalar("##CbSoiOverride", ImGuiDataType_Double, &soiOverride, 10000.0f, &minRadius, nullptr, "%.1f m"))
+                    {
+                        celestial.SetSphereOfInfluenceRadius(std::max(minRadius, soiOverride));
+                    }
+                }
+                else
+                {
+                    ImGui::AlignTextToFramePadding();
+                    const double soiMetres = celestial.GetSphereOfInfluenceRadius();
+                    if (!std::isfinite(soiMetres))
+                    {
+                        ImGui::TextDisabled("Unbounded (Primary)");
+                    }
+                    else
+                    {
+                        ImGui::TextDisabled("%.1f km", soiMetres * 1e-3);
+                    }
+                }
+
+                ImGui::EndTable();
+            }
+        }
+
+        void DrawStarSection(Engine::Star& star, EditorContext& context, ImFont* italicFont)
+        {
+            if (!ImGui::CollapsingHeader("Star", ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                return;
+            }
+
+            if (BeginInspectorTable("##StarTable"))
+            {
+                InspectorRow("Luminosity (L_sun)");
+                double solarLum = star.GetLuminosityInSolarUnits();
+                constexpr double minLum = 0.0;
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+                if (ImGui::DragScalar("##StarLumSolar", ImGuiDataType_Double, &solarLum, 0.01f, &minLum, nullptr, "%.4f L_sun"))
+                {
+                    star.SetLuminosityInSolarUnits(std::max(0.0, solarLum));
+                }
+
+                InspectorRow("Luminosity (W)");
+                double lumWatts = star.GetLuminosity();
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+                if (ImGui::DragScalar("##StarLumWatts", ImGuiDataType_Double, &lumWatts, 1.0e24f, &minLum, nullptr, "%.4e W"))
+                {
+                    star.SetLuminosity(std::max(0.0, lumWatts));
+                }
+
+                InspectorRow("Effective Temp");
+                double tempK = star.GetEffectiveTemperature();
+                constexpr double minTemp = Engine::Star::MinEffectiveTemperatureKelvin;
+                constexpr double maxTemp = Engine::Star::MaxEffectiveTemperatureKelvin;
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+                if (ImGui::DragScalar("##StarTempK", ImGuiDataType_Double, &tempK, 25.0f, &minTemp, &maxTemp, "%.0f K"))
+                {
+                    star.SetEffectiveTemperature(std::clamp(tempK, minTemp, maxTemp));
+                }
+
+                InspectorRow("Chromaticity");
+                const Maths::Vec4& chrom = star.GetChromaticityColour();
+                ImGui::ColorButton("##StarChromaticitySwatch", ImVec4(chrom.x, chrom.y, chrom.z, 1.0f), ImGuiColorEditFlags_NoTooltip);
+                ImGui::SameLine();
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextDisabled(
+                    "Peak: %.0f nm  |  1 AU: %.1f W/m^2",
+                    star.GetPeakWavelengthMetres() * 1.0e9,
+                    star.EvaluateIrradianceAtDistance(Maths::PhysicalConstants::AstronomicalUnit)
+                );
+
+                if (context.scene)
+                {
+                    InspectorRow("Scene Sun Light");
+                    const auto currentSun = star.GetSunLight();
+                    std::vector<std::shared_ptr<Engine::Light>> lights;
+                    std::vector<std::string> lightLabels;
+                    lightLabels.emplace_back("None");
+                    std::string preview = "None";
+
+                    for (const auto& l : context.scene->GetLights())
+                    {
+                        if (!l)
+                        {
+                            continue;
+                        }
+                        lights.push_back(l);
+                        std::string label = l->GetName().empty() ? std::format("Light {}", l->GetId()) : l->GetName();
+                        if (currentSun && l->GetId() == currentSun->GetId())
+                        {
+                            preview = label;
+                        }
+                        lightLabels.push_back(std::move(label));
+                    }
+
+                    std::vector<SearchableOption> lightOptions;
+                    lightOptions.reserve(lightLabels.size());
+                    lightOptions.push_back({ lightLabels[0].c_str(), currentSun == nullptr });
+                    for (size_t i = 0; i < lights.size(); ++i)
+                    {
+                        lightOptions.push_back({
+                            lightLabels[i + 1].c_str(),
+                            currentSun != nullptr && lights[i]->GetId() == currentSun->GetId()
+                        });
+                    }
+
+                    const int pickedLight = DrawSearchableCombo("##StarSunLight", preview.c_str(), lightOptions, 5, italicFont);
+                    if (pickedLight == 0 && currentSun != nullptr)
+                    {
+                        star.SetSunLight(nullptr);
+                    }
+                    else if (pickedLight > 0)
+                    {
+                        star.SetSunLight(lights[static_cast<size_t>(pickedLight - 1)]);
+                    }
+                }
+
+                ImGui::EndTable();
+            }
+
+            if (ImGui::Button("Derive Luminosity from R & T_eff", ImVec2(ImGui::GetContentRegionAvail().x, 0.0f)))
+            {
+                star.RecomputeLuminosityFromStefanBoltzmann();
+            }
+        }
+
+        void DrawPlanetoidSection(Engine::Planetoid& planetoid)
+        {
+            if (!ImGui::CollapsingHeader("Planetoid", ImGuiTreeNodeFlags_DefaultOpen))
+            {
+                return;
+            }
+
+            if (BeginInspectorTable("##PlanetoidTable"))
+            {
+                InspectorRow("Triaxial Radii");
+                const Maths::Vec3D currentRadii = planetoid.GetTriaxialRadii();
+                double radii[3] = { currentRadii.x, currentRadii.y, currentRadii.z };
+                constexpr double minR = Engine::CelestialBody::MinPositiveRadiusMetres;
+                if (DragDoublesFormatted("##PlanetoidRadii", radii, 3, 500.0f, &minR))
+                {
+                    planetoid.SetTriaxialRadii(Maths::Vec3D(radii[0], radii[1], radii[2]));
+                }
+
+                InspectorRow("Polar Flattening");
+                ImGui::AlignTextToFramePadding();
+                ImGui::TextDisabled("%.5f", planetoid.GetPolarFlattening());
+
+                InspectorRow("Surface Seed");
+                uint64_t seed = planetoid.GetSurfaceSeed();
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+                if (ImGui::InputScalar("##PlanetoidSeed", ImGuiDataType_U64, &seed, nullptr, nullptr, "%016llX", ImGuiInputTextFlags_CharsHexadecimal))
+                {
+                    planetoid.SetSurfaceSeed(seed);
+                }
+
+                InspectorRow("Albedo (Geom/Bond)");
+                double albedos[2] = { planetoid.GetGeometricAlbedo(), planetoid.GetBondAlbedo() };
+                constexpr double minAlb = 0.0;
+                constexpr double maxAlb = 1.0;
+                if (DragDoublesFormatted("##PlanetoidAlbedos", albedos, 2, 0.005f, &minAlb, &maxAlb))
+                {
+                    planetoid.SetGeometricAlbedo(albedos[0]);
+                    planetoid.SetBondAlbedo(albedos[1]);
+                }
+
+                InspectorRow("Surface Tint");
+                const Maths::Vec3 currentTint = planetoid.GetSurfaceTintColour();
+                float tint[3] = { currentTint.x, currentTint.y, currentTint.z };
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+                if (ImGui::ColorEdit3("##PlanetoidTint", tint))
+                {
+                    planetoid.SetSurfaceTintColour(Maths::Vec3(tint[0], tint[1], tint[2]));
+                }
+
+                InspectorRow("Atmosphere");
+                bool hasAtmosphere = planetoid.HasAtmosphere();
+                if (ImGui::Checkbox("Enabled##PlanetoidAtmo", &hasAtmosphere))
+                {
+                    if (hasAtmosphere)
+                    {
+                        Engine::AtmosphereParameters defaultAtmo{};
+                        defaultAtmo.planetParams.x = static_cast<float>(planetoid.GetMeanRadius());
+                        defaultAtmo.planetParams.y = static_cast<float>(planetoid.GetMeanRadius() + 60000.0);
+                        planetoid.SetAtmosphere(defaultAtmo);
+                    }
+                    else
+                    {
+                        planetoid.ClearAtmosphere();
+                    }
+                }
+
+                if (Engine::AtmosphereParameters* atmo = planetoid.GetAtmosphereMutable())
+                {
+                    InspectorRow("Top Radius (m)");
+                    float topRadius = atmo->planetParams.y;
+                    const float minTop = static_cast<float>(planetoid.GetMeanRadius());
+                    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+                    if (ImGui::DragFloat("##AtmoTopRadius", &topRadius, 500.0f, minTop, 1.0e9f, "%.1f m"))
+                    {
+                        atmo->planetParams.y = std::max(minTop, topRadius);
+                    }
+
+                    InspectorRow("Rayleigh Scale H");
+                    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+                    ImGui::DragFloat("##AtmoRayleighH", &atmo->rayleighParams.w, 50.0f, 1.0f, 500000.0f, "%.1f m");
+
+                    InspectorRow("Mie Scale H / g");
+                    float mieHg[2] = { atmo->mieParams.w, atmo->ozoneParams.w };
+                    if (DragFloatsFormatted("##AtmoMieHg", mieHg, 2, 0.01f, -0.99f, 500000.0f))
+                    {
+                        atmo->mieParams.w   = std::max(1.0f, mieHg[0]);
+                        atmo->ozoneParams.w = std::clamp(mieHg[1], -0.99f, 0.99f);
+                    }
+                }
+
+                ImGui::EndTable();
+            }
+        }
     }
 
     void ObjectInspectorPanel::FlushDirtyMaterial(Engine::AssetHandle<Renderer::Material> activeHandle)
@@ -1426,6 +2086,27 @@ namespace Sandbox3D::Editor
                 {
                     DrawBodySection(*body, italicFont);
                     DrawColliderSection(*body, italicFont);
+                    DrawOrbitStateSection(*body, context, italicFont);
+                }
+
+                if (auto* rigidBody = dynamic_cast<Engine::RigidBody*>(selected.get()))
+                {
+                    DrawRigidBodySection(*rigidBody);
+                }
+
+                if (auto* celestial = dynamic_cast<Engine::CelestialBody*>(selected.get()))
+                {
+                    DrawCelestialBodySection(*celestial);
+                }
+
+                if (auto* star = dynamic_cast<Engine::Star*>(selected.get()))
+                {
+                    DrawStarSection(*star, context, italicFont);
+                }
+
+                if (auto* planetoid = dynamic_cast<Engine::Planetoid*>(selected.get()))
+                {
+                    DrawPlanetoidSection(*planetoid);
                 }
 
                 if (auto* camera = dynamic_cast<Engine::Camera*>(selected.get()))
