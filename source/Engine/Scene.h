@@ -8,6 +8,7 @@
 #include "CelestialBody.h"
 #include "Character.h"
 #include "Light.h"
+#include "Planetoid.h"
 #include "RigidBody.h"
 #include "SceneSnapshot.h"
 #include "Star.h"

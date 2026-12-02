@@ -195,6 +195,7 @@
     <ClInclude Include="source\Engine\RigidBody.h" />
     <ClInclude Include="source\Engine\CelestialBody.h" />
     <ClInclude Include="source\Engine\Star.h" />
+    <ClInclude Include="source\Engine\Planetoid.h" />
     <ClInclude Include="source\Engine\OrbitState.h" />
     <ClInclude Include="source\Engine\Character.h" />
     <ClInclude Include="source\Engine\Collider.h" />
@@ -293,6 +294,7 @@
     <ClCompile Include="source\Engine\RigidBody.cpp" />
     <ClCompile Include="source\Engine\CelestialBody.cpp" />
     <ClCompile Include="source\Engine\Star.cpp" />
+    <ClCompile Include="source\Engine\Planetoid.cpp" />
     <ClCompile Include="source\Engine\Character.cpp" />
     <ClCompile Include="source\Engine\Collider.cpp" />
     <ClCompile Include="source\Engine\Terrain\TerrainCollider.cpp" />

@@ -500,6 +500,18 @@ namespace Sandbox3D::Engine
                 entry.starSunLight               = star->GetSunLight();
             }
 
+            if (const auto* planetoid = dynamic_cast<const Planetoid*>(obj.get()))
+            {
+                entry.hasPlanetoid      = true;
+                entry.triaxialRadii     = planetoid->GetTriaxialRadii();
+                entry.surfaceSeed       = planetoid->GetSurfaceSeed();
+                entry.geometricAlbedo   = planetoid->GetGeometricAlbedo();
+                entry.bondAlbedo        = planetoid->GetBondAlbedo();
+                entry.surfaceTintColour = planetoid->GetSurfaceTintColour();
+                entry.atmosphere        = planetoid->GetAtmosphere();
+                entry.planetoidSurface  = planetoid->GetSurface();
+            }
+
             snapshot.objectSnapshots.push_back(std::move(entry));
         }
 
@@ -721,6 +733,27 @@ namespace Sandbox3D::Engine
                     star->SetLuminosity(entry.luminosityWatts);
                     star->SetEffectiveTemperature(entry.effectiveTemperatureKelvin);
                     star->SetSunLight(entry.starSunLight.lock());
+                }
+            }
+
+            if (entry.hasPlanetoid)
+            {
+                if (auto* planetoid = dynamic_cast<Planetoid*>(entry.object.get()))
+                {
+                    planetoid->SetTriaxialRadii(entry.triaxialRadii, entry.meanRadius);
+                    planetoid->SetSurfaceSeed(entry.surfaceSeed);
+                    planetoid->SetGeometricAlbedo(entry.geometricAlbedo);
+                    planetoid->SetBondAlbedo(entry.bondAlbedo);
+                    planetoid->SetSurfaceTintColour(entry.surfaceTintColour);
+                    if (entry.atmosphere.has_value())
+                    {
+                        planetoid->SetAtmosphere(*entry.atmosphere);
+                    }
+                    else
+                    {
+                        planetoid->ClearAtmosphere();
+                    }
+                    planetoid->SetSurface(entry.planetoidSurface);
                 }
             }
         }

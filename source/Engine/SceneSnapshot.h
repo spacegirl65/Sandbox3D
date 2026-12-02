@@ -8,6 +8,7 @@
 #include "CelestialBody.h"
 #include "Character.h"
 #include "Light.h"
+#include "Planetoid.h"
 #include "RigidBody.h"
 #include "Star.h"
 #include "Renderer/RenderItem.h"
@@ -100,6 +101,15 @@ namespace Sandbox3D::Engine
         double                           luminosityWatts{ Maths::PhysicalConstants::SolarLuminosity };
         double                           effectiveTemperatureKelvin{ Maths::PhysicalConstants::SolarEffectiveTemperature };
         std::weak_ptr<Light>             starSunLight{};
+
+        bool                                hasPlanetoid{ false };
+        Maths::Vec3D                        triaxialRadii{ CelestialBody::DefaultMeanRadiusMetres, CelestialBody::DefaultMeanRadiusMetres, CelestialBody::DefaultMeanRadiusMetres };
+        uint64_t                            surfaceSeed{ Planetoid::DefaultSurfaceSeed };
+        double                              geometricAlbedo{ Planetoid::DefaultGeometricAlbedo };
+        double                              bondAlbedo{ Planetoid::DefaultBondAlbedo };
+        Maths::Vec3                         surfaceTintColour{ 0.5f, 0.5f, 0.5f };
+        std::optional<AtmosphereParameters> atmosphere{};
+        std::shared_ptr<PlanetoidSurface>   planetoidSurface{};
     };
 
     // Captures full scene membership and entity states before a play session
