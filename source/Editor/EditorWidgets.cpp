@@ -5,7 +5,10 @@
 #include "Engine/Base.h"
 #include "Engine/Body.h"
 #include "Engine/Camera.h"
+#include "Engine/CelestialBody.h"
 #include "Engine/Light.h"
+#include "Engine/Planetoid.h"
+#include "Engine/Star.h"
 
 #include <imgui_internal.h>
 
@@ -27,6 +30,14 @@ namespace Sandbox3D::Editor
         if (dynamic_cast<const Engine::Light*>(&object) != nullptr)
         {
             return SceneObjectIcon::Light;
+        }
+        if (dynamic_cast<const Engine::Star*>(&object) != nullptr)
+        {
+            return SceneObjectIcon::Star;
+        }
+        if (dynamic_cast<const Engine::CelestialBody*>(&object) != nullptr)
+        {
+            return SceneObjectIcon::Planetoid;
         }
         if (dynamic_cast<const Engine::Body*>(&object) != nullptr)
         {
@@ -187,6 +198,33 @@ namespace Sandbox3D::Editor
             dl->AddLine(cubeCenter, upperLeft, col, stroke);
             dl->AddLine(cubeCenter, upperRight, col, stroke);
             dl->AddLine(cubeCenter, bottom, col, stroke);
+            break;
+        }
+        case SceneObjectIcon::Star:
+        {
+            const float coreR  = size * 0.19f;
+            const float spikeR = size * 0.48f;
+            const float diagR  = size * 0.30f;
+            dl->AddCircleFilled(center, coreR, col);
+            dl->AddLine(ImVec2(center.x - spikeR, center.y), ImVec2(center.x + spikeR, center.y), col, stroke);
+            dl->AddLine(ImVec2(center.x, center.y - spikeR), ImVec2(center.x, center.y + spikeR), col, stroke);
+            dl->AddLine(ImVec2(center.x - diagR, center.y - diagR), ImVec2(center.x + diagR, center.y + diagR), col, stroke);
+            dl->AddLine(ImVec2(center.x - diagR, center.y + diagR), ImVec2(center.x + diagR, center.y - diagR), col, stroke);
+            break;
+        }
+        case SceneObjectIcon::Planetoid:
+        {
+            const float sphereR = size * 0.30f;
+            dl->AddCircle(center, sphereR, col, 16, stroke);
+            dl->AddBezierCubic(
+                ImVec2(center.x - size * 0.46f, center.y + size * 0.14f),
+                ImVec2(center.x - size * 0.16f, center.y + size * 0.32f),
+                ImVec2(center.x + size * 0.24f, center.y + size * 0.06f),
+                ImVec2(center.x + size * 0.46f, center.y - size * 0.14f),
+                col,
+                stroke,
+                10
+            );
             break;
         }
         case SceneObjectIcon::Camera:

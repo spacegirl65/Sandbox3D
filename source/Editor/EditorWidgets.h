@@ -32,6 +32,8 @@ namespace Sandbox3D::Editor
         Scene,
         Base,
         Body,
+        Star,
+        Planetoid,
         Camera,
         Light,
         Terrain

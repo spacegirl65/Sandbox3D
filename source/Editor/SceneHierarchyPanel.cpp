@@ -61,11 +61,23 @@ namespace Sandbox3D::Editor
         case CreateObjectKind::Body:
             created = context.scene->CreateBody<Engine::Body>("Body");
             break;
-        case CreateObjectKind::Camera:
-            created = context.scene->CreateObject<Engine::Camera>("Camera");
+        case CreateObjectKind::StaticBody:
+            created = context.scene->CreateStaticBody("StaticBody");
+            break;
+        case CreateObjectKind::RigidBody:
+            created = context.scene->CreateBody<Engine::RigidBody>("RigidBody");
             break;
         case CreateObjectKind::Character:
             created = context.scene->CreateBody<Engine::Character>("Character");
+            break;
+        case CreateObjectKind::Star:
+            created = context.scene->CreateBody<Engine::Star>("Sol");
+            break;
+        case CreateObjectKind::Planetoid:
+            created = context.scene->CreateBody<Engine::Planetoid>("Planetoid");
+            break;
+        case CreateObjectKind::Camera:
+            created = context.scene->CreateObject<Engine::Camera>("Camera");
             break;
         case CreateObjectKind::Light:
             created = context.scene->CreateLight(
@@ -248,20 +260,28 @@ namespace Sandbox3D::Editor
             }
             if (ImGui::BeginMenu("Create Child"))
             {
-                constexpr std::array<SearchableOption, 5> childOptions =
+                constexpr std::array<SearchableOption, 9> childOptions =
                 {{
                     { "Empty Object", false },
                     { "Body",         false },
-                    { "Camera",       false },
+                    { "Static Body",  false },
+                    { "Rigid Body",   false },
                     { "Character",    false },
+                    { "Star",         false },
+                    { "Planetoid",    false },
+                    { "Camera",       false },
                     { "Light",        false }
                 }};
-                constexpr std::array<CreateObjectKind, 5> childKinds =
+                constexpr std::array<CreateObjectKind, 9> childKinds =
                 {
                     CreateObjectKind::EmptyObject,
                     CreateObjectKind::Body,
-                    CreateObjectKind::Camera,
+                    CreateObjectKind::StaticBody,
+                    CreateObjectKind::RigidBody,
                     CreateObjectKind::Character,
+                    CreateObjectKind::Star,
+                    CreateObjectKind::Planetoid,
+                    CreateObjectKind::Camera,
                     CreateObjectKind::Light
                 };
 

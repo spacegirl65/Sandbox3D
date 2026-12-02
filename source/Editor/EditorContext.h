@@ -33,9 +33,13 @@ namespace Sandbox3D::Editor
     {
         EmptyObject = 0,
         Body        = 1,
-        Camera      = 2,
-        Character   = 3,
-        Light       = 4
+        StaticBody  = 2,
+        RigidBody   = 3,
+        Character   = 4,
+        Star        = 5,
+        Planetoid   = 6,
+        Camera      = 7,
+        Light       = 8
     };
 
     // Shared simulation/selection state passed by reference across editor panels
