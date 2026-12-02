@@ -473,14 +473,18 @@ namespace Sandbox3D::Engine
             return;
         }
 
+        const bool hasActiveOrbit = m_orbitState.has_value() && m_orbitState->enabled;
+
         if (const Base* parent = GetParentRaw(); parent != nullptr && m_useLocalReferenceFrame)
         {
             const Maths::QuatD parentOrient    = ExtractPureRotationQuat(parent->GetWorldMatrix());
             const Maths::QuatD parentInvOrient = parentOrient.Conjugate();
 
-            if (m_isKinematic)
+            if (m_isKinematic || hasActiveOrbit)
             {
-                const Maths::Vec3D newLocalPos = GetLocalPosition() + m_localLinearVelocity * deltaTime;
+                const Maths::Vec3D newLocalPos = hasActiveOrbit
+                    ? GetLocalPosition()
+                    : (GetLocalPosition() + m_localLinearVelocity * deltaTime);
                 if (!m_lockRotation && !m_localAngularVelocity.IsZero())
                 {
                     m_localOrientation = m_localOrientation.Integrate(m_localAngularVelocity, deltaTime);
@@ -549,10 +553,12 @@ namespace Sandbox3D::Engine
             return;
         }
 
-        if (m_isKinematic)
+        if (m_isKinematic || hasActiveOrbit)
         {
-            // Kinematic bodies still advance pose from explicitly assigned velocities without responding to forces
-            const Maths::Vec3D pos = GetPosition() + m_worldVelocity * deltaTime;
+            // Kinematic and Keplerian-guided bodies bypass translational force integration while preserving attitude spin
+            const Maths::Vec3D pos = hasActiveOrbit
+                ? GetPosition()
+                : (GetPosition() + m_worldVelocity * deltaTime);
             if (!m_lockRotation && !m_angularVelocity.IsZero())
             {
                 m_orientation = m_orientation.Integrate(m_angularVelocity, deltaTime);

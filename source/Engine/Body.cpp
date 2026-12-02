@@ -126,8 +126,9 @@ namespace Sandbox3D::Engine
             return;
         }
 
-        // Update spatial position based on current linear velocity when moving
-        if (!m_worldVelocity.IsZero())
+        // Skip Euler linear integration when translational motion is governed by an active Keplerian OrbitState
+        const bool hasActiveOrbit = m_orbitState.has_value() && m_orbitState->enabled;
+        if (!hasActiveOrbit && !m_worldVelocity.IsZero())
         {
             SetPosition(GetPosition() + m_worldVelocity * dt);
         }

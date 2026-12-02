@@ -40,6 +40,7 @@ namespace Sandbox3D::Engine
         uint32_t                         lightChannels{ LightChannel::Default };
         Maths::Vec3D                     velocity{ 0.0, 0.0, 0.0 };
         bool                             isGrounded{ false };
+        std::optional<OrbitState>        orbitState{};
 
         bool                             hasRigidBody{ false };
         double                           mass{ RigidBody::DefaultMassKg };
@@ -124,6 +125,8 @@ namespace Sandbox3D::Engine
         std::shared_ptr<Character>          character;
         std::shared_ptr<Light>              sunLight;
         std::shared_ptr<Star>               star;
+        double                              orbitalEpochSeconds{ 0.0 };
+        double                              orbitalTimeScale{ 1.0 };
         std::vector<Renderer::RenderItem>   renderItems;
     };
 }

@@ -1,6 +1,7 @@
 // Copyright © 2026 spacegirl65. All Rights Reserved.
 
 #include "Scene.h"
+#include "SceneSerialiser.h"
 
 #include <algorithm>
 
@@ -348,10 +349,135 @@ namespace Sandbox3D::Engine
         return nullptr;
     }
 
+    void Scene::EvaluateBodyOrbit(Body& body, double epochSeconds)
+    {
+        if (OrbitState* orbit = body.GetOrbitStateMutable())
+        {
+            orbit->stateDirty = true;
+            PropagateOrbitRecursive(body, epochSeconds, 0u);
+        }
+    }
+
+    void Scene::EvaluateAllOrbits(double epochSeconds)
+    {
+        m_orbitalEpochSeconds = epochSeconds;
+        for (const auto& body : m_bodies)
+        {
+            if (body)
+            {
+                if (OrbitState* orbit = body->GetOrbitStateMutable(); orbit && orbit->enabled)
+                {
+                    orbit->stateDirty = true;
+                }
+            }
+        }
+
+        for (const auto& body : m_bodies)
+        {
+            if (body && body->IsActive())
+            {
+                PropagateOrbitRecursive(*body, epochSeconds, 0u);
+            }
+        }
+    }
+
+    void Scene::PropagateOrbitRecursive(Body& body, double epochSeconds, uint32_t depth)
+    {
+        constexpr uint32_t maxOrbitalHierarchyDepth = 16u;
+        if (depth > maxOrbitalHierarchyDepth)
+        {
+            return;
+        }
+
+        OrbitState* orbit = body.GetOrbitStateMutable();
+        if (!orbit || !orbit->enabled)
+        {
+            return;
+        }
+
+        std::shared_ptr<Base> gravParent = orbit->parentBody.lock();
+        if (!gravParent && orbit->parentBodyId != 0u && orbit->parentBodyId != body.GetId())
+        {
+            gravParent        = FindObject(orbit->parentBodyId);
+            orbit->parentBody = gravParent;
+        }
+
+        if (!gravParent && orbit->parentBodyId == 0u && body.HasParent())
+        {
+            if (auto sceneParent = body.GetParent();
+                sceneParent && dynamic_cast<const CelestialBody*>(sceneParent.get()) != nullptr)
+            {
+                gravParent          = std::move(sceneParent);
+                orbit->parentBody   = gravParent;
+                orbit->parentBodyId = gravParent->GetId();
+            }
+        }
+
+        // Ensure gravitational parent's Keplerian state is evaluated at epochSeconds before child adds parent pose
+        if (gravParent && gravParent.get() != &body)
+        {
+            if (auto* parentBody = dynamic_cast<Body*>(gravParent.get()))
+            {
+                if (parentBody->IsActive() && parentBody->HasOrbitState())
+                {
+                    PropagateOrbitRecursive(*parentBody, epochSeconds, depth + 1u);
+                }
+            }
+        }
+
+        if (!orbit->stateDirty && !orbit->elementsDirty && orbit->lastEvaluatedEpoch == epochSeconds)
+        {
+            return;
+        }
+
+        if (orbit->elements.centralMu <= 0.0 && gravParent)
+        {
+            if (const auto* parentCelestial = dynamic_cast<const CelestialBody*>(gravParent.get()))
+            {
+                orbit->elements.centralMu = parentCelestial->GetGravitationalParameter();
+            }
+        }
+
+        if (orbit->elements.centralMu <= 0.0)
+        {
+            return;
+        }
+
+        if (orbit->elementsDirty)
+        {
+            if (!orbit->stateDirty && !orbit->state.Position().IsZero())
+            {
+                orbit->elements = Maths::KeplerianOrbitD::FromStateVector(
+                    orbit->state,
+                    orbit->elements.centralMu,
+                    orbit->lastEvaluatedEpoch
+                );
+            }
+            orbit->cachedPerifocalMatrix = orbit->elements.GetPerifocalToInertialMatrix();
+            orbit->elementsDirty         = false;
+        }
+
+        orbit->state              = orbit->elements.EvaluateAtTime(epochSeconds);
+        orbit->lastEvaluatedEpoch = epochSeconds;
+        orbit->stateDirty         = false;
+
+        const Maths::Vec3D parentPos = gravParent ? gravParent->GetPosition() : Maths::Vec3D::Zero();
+        const Maths::Vec3D parentVel = gravParent ? gravParent->GetFrameLinearVelocity() : Maths::Vec3D::Zero();
+        body.SetPosition(parentPos + orbit->state.position);
+        body.SetVelocity(parentVel + orbit->state.velocity);
+    }
+
     void Scene::UpdateObjects(const UpdateContext& context)
     {
+        if (context.deltaTime > 0.0f)
+        {
+            m_orbitalEpochSeconds += static_cast<double>(context.deltaTime) * m_orbitalTimeScale;
+        }
+
+        const double currentEpoch = m_orbitalEpochSeconds;
+
         // Update hierarchy top-down (root entities before children) so parented local reference frames never lag by one tick
-        const auto updateSubtree = [&context](auto& self, const std::shared_ptr<Base>& node) -> void
+        const auto updateSubtree = [&context, currentEpoch, this](auto& self, const std::shared_ptr<Base>& node) -> void
         {
             if (!node)
             {
@@ -360,6 +486,10 @@ namespace Sandbox3D::Engine
 
             if (node->IsActive() && !node->IsStatic())
             {
+                if (auto* body = dynamic_cast<Body*>(node.get()); body && body->HasOrbitState())
+                {
+                    PropagateOrbitRecursive(*body, currentEpoch, 0u);
+                }
                 node->Update(context);
             }
 
@@ -387,9 +517,11 @@ namespace Sandbox3D::Engine
         snapshot.lights      = m_lights;
         snapshot.camera      = m_camera;
         snapshot.character   = m_character;
-        snapshot.sunLight    = m_sunLight;
-        snapshot.star        = m_star;
-        snapshot.renderItems = m_renderItems;
+        snapshot.sunLight            = m_sunLight;
+        snapshot.star                = m_star;
+        snapshot.orbitalEpochSeconds = m_orbitalEpochSeconds;
+        snapshot.orbitalTimeScale    = m_orbitalTimeScale;
+        snapshot.renderItems         = m_renderItems;
 
         snapshot.objectSnapshots.reserve(m_objects.size());
         for (const auto& obj : m_objects)
@@ -419,6 +551,7 @@ namespace Sandbox3D::Engine
                 entry.lightChannels  = body->GetLightChannels();
                 entry.velocity       = body->GetVelocity();
                 entry.isGrounded     = body->IsGrounded();
+                entry.orbitState     = body->GetOrbitState();
             }
 
             if (const auto* rigidBody = dynamic_cast<const RigidBody*>(obj.get()))
@@ -526,9 +659,11 @@ namespace Sandbox3D::Engine
         m_lights      = snapshot.lights;
         m_camera      = snapshot.camera;
         m_character   = snapshot.character;
-        m_sunLight    = snapshot.sunLight;
-        m_star        = snapshot.star;
-        m_renderItems = snapshot.renderItems;
+        m_sunLight            = snapshot.sunLight;
+        m_star                = snapshot.star;
+        m_orbitalEpochSeconds = snapshot.orbitalEpochSeconds;
+        m_orbitalTimeScale    = snapshot.orbitalTimeScale;
+        m_renderItems         = snapshot.renderItems;
 
         // Clear parent/child links on restored objects before re-establishing the pre-play hierarchy
         for (const auto& entry : snapshot.objectSnapshots)
@@ -615,6 +750,14 @@ namespace Sandbox3D::Engine
                     body->SetLightChannels(entry.lightChannels);
                     body->SetVelocity(entry.velocity);
                     body->SetGrounded(entry.isGrounded);
+                    if (entry.orbitState.has_value())
+                    {
+                        body->SetOrbitState(*entry.orbitState);
+                    }
+                    else
+                    {
+                        body->ClearOrbitState();
+                    }
                 }
             }
 
@@ -760,6 +903,31 @@ namespace Sandbox3D::Engine
 
         RebuildBodyPartitions();
         m_staticRenderCacheDirty = true;
+    }
+
+    std::vector<std::byte> Scene::SerialiseToBinary() const
+    {
+        return SceneSerialiser::SerialiseToBinary(*this);
+    }
+
+    bool Scene::DeserialiseFromBinary(std::span<const std::byte> bytes)
+    {
+        return SceneSerialiser::DeserialiseFromBinary(*this, bytes);
+    }
+
+    bool Scene::SaveToFile(const std::filesystem::path& filePath) const
+    {
+        return SceneSerialiser::SaveToFile(*this, filePath);
+    }
+
+    bool Scene::LoadFromFile(const std::filesystem::path& filePath)
+    {
+        return SceneSerialiser::LoadFromFile(*this, filePath);
+    }
+
+    bool Scene::LoadFromAsset(std::string_view logicalScenePath)
+    {
+        return SceneSerialiser::LoadFromAsset(*this, logicalScenePath);
     }
 
     void Scene::RebuildBodyPartitions()

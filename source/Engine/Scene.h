@@ -16,7 +16,9 @@
 #include "UpdateContext.h"
 #include "Renderer/RenderItem.h"
 
+#include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <span>
 #include <string>
@@ -137,12 +139,30 @@ namespace Sandbox3D::Engine
         void SetStar(std::shared_ptr<Star> star) noexcept { m_star = std::move(star); }
         [[nodiscard]] std::shared_ptr<Star> GetStar() const noexcept { return m_star; }
 
+        // Astronomical simulation epoch (s) and orbital propagation controls
+        void SetOrbitalEpoch(double epochSeconds) noexcept { m_orbitalEpochSeconds = epochSeconds; }
+        [[nodiscard]] double GetOrbitalEpoch() const noexcept { return m_orbitalEpochSeconds; }
+
+        void SetOrbitalTimeScale(double timeScale) noexcept { m_orbitalTimeScale = timeScale; }
+        [[nodiscard]] double GetOrbitalTimeScale() const noexcept { return m_orbitalTimeScale; }
+
+        void EvaluateBodyOrbit(Body& body, double epochSeconds);
+        void EvaluateAllOrbits(double epochSeconds);
+
         void UpdateObjects(const UpdateContext& context);
 
+        // Play-session state snapshot and binary World.3da (.scene / S3SC) serialisation
         [[nodiscard]] SceneSnapshot CaptureSnapshot() const;
         void RestoreSnapshot(const SceneSnapshot& snapshot);
 
+        [[nodiscard]] std::vector<std::byte> SerialiseToBinary() const;
+        [[nodiscard]] bool DeserialiseFromBinary(std::span<const std::byte> bytes);
+        [[nodiscard]] bool SaveToFile(const std::filesystem::path& filePath) const;
+        [[nodiscard]] bool LoadFromFile(const std::filesystem::path& filePath);
+        [[nodiscard]] bool LoadFromAsset(std::string_view logicalScenePath);
+
     private:
+        void PropagateOrbitRecursive(Body& body, double epochSeconds, uint32_t depth);
         void RebuildBodyPartitions();
         [[nodiscard]] uint64_t ComputeStaticRenderSignature() const noexcept;
 
@@ -157,6 +177,8 @@ namespace Sandbox3D::Engine
         std::shared_ptr<Character>         m_character;
         std::shared_ptr<Light>             m_sunLight;
         std::shared_ptr<Star>              m_star;
+        double                             m_orbitalEpochSeconds{ 0.0 };
+        double                             m_orbitalTimeScale{ 1.0 };
 
         std::vector<Renderer::RenderItem>                    m_renderItems;
         mutable std::vector<Renderer::RenderItem>            m_cachedStaticRenderItems;
