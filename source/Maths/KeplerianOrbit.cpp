@@ -274,7 +274,7 @@ namespace Sandbox3D::Maths
         const ConicType type = GetConicType();
         const T meanMotion = GetMeanMotion();
 
-        if (meanMotion <= DefaultEpsilon<T>)
+        if (meanMotion <= zero || !std::isfinite(meanMotion))
         {
             return zero;
         }
