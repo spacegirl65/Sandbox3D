@@ -98,6 +98,8 @@ namespace Sandbox3D::Renderer
                 m_camera->UpdateAspectRatio(static_cast<float>(m_width) / static_cast<float>(m_height));
             }
         }
+        [[nodiscard]] Camera* GetCamera() noexcept { return m_camera; }
+        [[nodiscard]] const Camera* GetCamera() const noexcept { return m_camera; }
 
         // Scene ambient lighting configuration
         void SetAmbientColor(const Maths::Vec4& ambient) noexcept { m_ambientColor = ambient; }
@@ -198,6 +200,10 @@ namespace Sandbox3D::Renderer
         [[nodiscard]] const Maths::Vec4& GetMieParams() const noexcept { return m_mieParams; }
         [[nodiscard]] const Maths::Vec4& GetOzoneParams() const noexcept { return m_ozoneParams; }
         [[nodiscard]] const Maths::Vec4& GetAtmosphereParams() const noexcept { return m_atmosphereParams; }
+
+        // Astronomical inverse-square stellar photometry configuration
+        void SetStellarPhotometry(const StellarPhotometry& photometry) noexcept { m_stellarPhotometry = photometry; }
+        [[nodiscard]] const StellarPhotometry& GetStellarPhotometry() const noexcept { return m_stellarPhotometry; }
 
         // Post-processing optical bloom and auto-exposure configuration
         void SetBloomIntensity(float intensity) noexcept { m_bloomIntensity = (intensity >= 0.0f) ? intensity : 0.0f; }
@@ -344,6 +350,7 @@ namespace Sandbox3D::Renderer
         Maths::Vec4                                 m_mieParams{};
         Maths::Vec4                                 m_ozoneParams{};
         Maths::Vec4                                 m_atmosphereParams{};
+        StellarPhotometry                           m_stellarPhotometry{};
         // Helper for building material texture descriptor tables
         struct MaterialTextureBinding
         {

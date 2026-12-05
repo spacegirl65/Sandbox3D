@@ -669,7 +669,9 @@ namespace Sandbox3D::Renderer
         }
 
         // Identify primary directional solar illumination vector
-        Maths::Vec3 sunDir(m_defaultLight.direction.x, m_defaultLight.direction.y, m_defaultLight.direction.z);
+        Maths::Vec3 sunDir = m_stellarPhotometry.hasActiveStar
+            ? (-m_stellarPhotometry.directionToStar)
+            : Maths::Vec3(m_defaultLight.direction.x, m_defaultLight.direction.y, m_defaultLight.direction.z);
         for (uint32_t i = 0; i < commonCbData.lightCount; ++i)
         {
             const uint32_t packed = *reinterpret_cast<const uint32_t*>(&commonCbData.lights[i].direction.w);
@@ -877,7 +879,28 @@ namespace Sandbox3D::Renderer
         commonCbData.mieParams        = m_mieParams;
         commonCbData.ozoneParams      = m_ozoneParams;
         commonCbData.atmosphereParams = m_atmosphereParams;
-        commonCbData.adaptationParams.z = 1;
+
+        constexpr float minSolarDistanceAu = 0.0001f;
+        const float effectiveDistanceAu = std::max(m_stellarPhotometry.distanceAu, minSolarDistanceAu);
+        commonCbData.adaptationParams.z = effectiveDistanceAu;
+        commonCbData.stellarIrradianceParams = Maths::Vec4(
+            std::max(m_stellarPhotometry.irradianceWm2, 0.0f),
+            std::max(m_stellarPhotometry.normalizedIrradiance, 0.0f),
+            std::max(m_stellarPhotometry.angularRadiusRad, 0.0f),
+            effectiveDistanceAu
+        );
+        commonCbData.stellarDirectionAndFlags = Maths::Vec4(
+            m_stellarPhotometry.directionToStar.x,
+            m_stellarPhotometry.directionToStar.y,
+            m_stellarPhotometry.directionToStar.z,
+            m_stellarPhotometry.hasActiveStar ? 1.0f : 0.0f
+        );
+        commonCbData.stellarChromaticity = Maths::Vec4(
+            m_stellarPhotometry.chromaticityRgb.x,
+            m_stellarPhotometry.chromaticityRgb.y,
+            m_stellarPhotometry.chromaticityRgb.z,
+            m_stellarPhotometry.effectiveTemperatureK
+        );
 
         const uint32_t count = std::min(static_cast<uint32_t>(lights.size()), MaxLights);
         commonCbData.lightCount = count;
@@ -1796,8 +1819,9 @@ namespace Sandbox3D::Renderer
         SetBloomIntensity(source.m_bloomIntensity);
         SetAutoExposureEnabled(source.m_enableAutoExposure);
         SetExposureCompensation(source.m_exposureCompensation);
-        m_colorGradeParams = source.m_colorGradeParams;
-        m_opticsParams     = source.m_opticsParams;
+        m_colorGradeParams  = source.m_colorGradeParams;
+        m_opticsParams      = source.m_opticsParams;
+        m_stellarPhotometry = source.m_stellarPhotometry;
     }
 
     void Renderer::InitialiseTextureResources(ID3D12Device* device, [[maybe_unused]] ID3D12CommandQueue* commandQueue)
