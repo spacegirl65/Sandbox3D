@@ -4,6 +4,7 @@
 #include "SceneSerialiser.h"
 
 #include <algorithm>
+#include <bit>
 
 namespace Sandbox3D::Engine
 {
@@ -307,13 +308,115 @@ namespace Sandbox3D::Engine
         return m_cachedRenderItems;
     }
 
+    Renderer::StellarPhotometry Scene::EvaluateStellarPhotometry(const Maths::Vec3D& observerWorldPosition) const noexcept
+    {
+        if (m_star && m_star->IsActive() && m_star->IsVisible() && m_star->GetLuminosity() > 0.0)
+        {
+            return m_star->EvaluatePhotometry(observerWorldPosition);
+        }
+
+        return Renderer::StellarPhotometry{};
+    }
+
     std::span<const Renderer::GpuLight> Scene::GetLightData(const Maths::Vec3D& cameraPosition) const noexcept
     {
         m_cachedGpuLights.clear();
 
+        const bool hasActiveStar = m_star && m_star->IsActive() && m_star->IsVisible() && (m_star->GetLuminosity() > 0.0);
+        if (!hasActiveStar)
+        {
+            for (const auto& light : m_lights)
+            {
+                if (light && light->IsActive() && light->IsVisible())
+                {
+                    if (m_cachedGpuLights.size() < Renderer::MaxLights)
+                    {
+                        m_cachedGpuLights.push_back(light->ToGpuLight(cameraPosition));
+                    }
+                }
+            }
+            return m_cachedGpuLights;
+        }
+
+        const Maths::Vec3D directionToStar = m_star->EvaluateDirectionToStar(cameraPosition);
+        const Maths::Vec3 heliocentricLightRay(
+            static_cast<float>(-directionToStar.x),
+            static_cast<float>(-directionToStar.y),
+            static_cast<float>(-directionToStar.z)
+        );
+        const Maths::Vec4& starChromaticity = m_star->GetChromaticityColour();
+
+        bool hasAnyDirectionalLight  = false;
+        const Light* primarySunLight = nullptr;
+
+        if (const auto linkedSun = m_star->GetSunLight();
+            linkedSun && linkedSun->GetLightType() == LightType::Directional)
+        {
+            hasAnyDirectionalLight = true;
+            if (linkedSun->IsActive() && linkedSun->IsVisible())
+            {
+                primarySunLight = linkedSun.get();
+            }
+        }
+        else if (m_sunLight && m_sunLight->GetLightType() == LightType::Directional)
+        {
+            hasAnyDirectionalLight = true;
+            if (m_sunLight->IsActive() && m_sunLight->IsVisible())
+            {
+                primarySunLight = m_sunLight.get();
+            }
+        }
+
         for (const auto& light : m_lights)
         {
-            if (light && light->IsActive() && light->IsVisible())
+            if (light && light->GetLightType() == LightType::Directional)
+            {
+                hasAnyDirectionalLight = true;
+                if (!primarySunLight && light->IsActive() && light->IsVisible())
+                {
+                    primarySunLight = light.get();
+                }
+            }
+        }
+
+        if (primarySunLight)
+        {
+            Renderer::GpuLight sunGpuLight = primarySunLight->ToGpuLight(cameraPosition);
+            sunGpuLight.direction.x        = heliocentricLightRay.x;
+            sunGpuLight.direction.y        = heliocentricLightRay.y;
+            sunGpuLight.direction.z        = heliocentricLightRay.z;
+            sunGpuLight.color.x            = starChromaticity.x;
+            sunGpuLight.color.y            = starChromaticity.y;
+            sunGpuLight.color.z            = starChromaticity.z;
+            m_cachedGpuLights.push_back(sunGpuLight);
+        }
+        else if (!hasAnyDirectionalLight)
+        {
+            constexpr float defaultStellarLightIntensity = 1.30f;
+            const uint32_t packedTypeAndChannels =
+                (static_cast<uint32_t>(LightType::Directional) & 0xFu) | (LightChannel::All << 4u);
+
+            Renderer::GpuLight implicitStarLight{};
+            implicitStarLight.position    = Maths::Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+            implicitStarLight.direction   = Maths::Vec4(
+                heliocentricLightRay.x,
+                heliocentricLightRay.y,
+                heliocentricLightRay.z,
+                std::bit_cast<float>(packedTypeAndChannels)
+            );
+            implicitStarLight.color       = Maths::Vec4(
+                starChromaticity.x,
+                starChromaticity.y,
+                starChromaticity.z,
+                defaultStellarLightIntensity
+            );
+            implicitStarLight.attenuation = Maths::Vec4(1.0f, 0.0f, 0.0f, 0.0f);
+            m_cachedGpuLights.push_back(implicitStarLight);
+        }
+
+        for (const auto& light : m_lights)
+        {
+            if (light && light.get() != primarySunLight && light->IsActive() && light->IsVisible())
             {
                 if (m_cachedGpuLights.size() < Renderer::MaxLights)
                 {

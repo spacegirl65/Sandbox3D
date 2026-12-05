@@ -138,6 +138,7 @@ namespace Sandbox3D::Engine
 
         void SetStar(std::shared_ptr<Star> star) noexcept { m_star = std::move(star); }
         [[nodiscard]] std::shared_ptr<Star> GetStar() const noexcept { return m_star; }
+        [[nodiscard]] Renderer::StellarPhotometry EvaluateStellarPhotometry(const Maths::Vec3D& observerWorldPosition) const noexcept;
 
         // Astronomical simulation epoch (s) and orbital propagation controls
         void SetOrbitalEpoch(double epochSeconds) noexcept { m_orbitalEpochSeconds = epochSeconds; }

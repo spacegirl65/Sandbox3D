@@ -62,6 +62,9 @@ namespace Sandbox3D::Engine
         [[nodiscard]] double EvaluateAngularDiameterAtDistance(double distanceMetres) const noexcept;
         [[nodiscard]] Maths::Vec3D EvaluateDirectionToStar(const Maths::Vec3D& observerWorldPoint) const noexcept;
 
+        // Evaluates a renderer-agnostic stellar photometry descriptor for any observer world position in double precision
+        [[nodiscard]] Renderer::StellarPhotometry EvaluatePhotometry(const Maths::Vec3D& observerWorldPoint) const noexcept;
+
         // Optional link to the active scene's primary directional sunlight
         void SetSunLight(std::shared_ptr<Light> sunLight) noexcept;
         [[nodiscard]] std::shared_ptr<Light> GetSunLight() const noexcept { return m_sunLight.lock(); }

@@ -162,6 +162,38 @@ namespace Sandbox3D::Engine
         return toStar.Normalised();
     }
 
+    Renderer::StellarPhotometry Star::EvaluatePhotometry(const Maths::Vec3D& observerWorldPoint) const noexcept
+    {
+        const Maths::Vec3D toStar               = GetPosition() - observerWorldPoint;
+        const double       distanceMetres       = toStar.Length();
+        const double       clampedDistance      = std::max(distanceMetres, GetMeanRadius());
+        const double       irradianceWm2        = EvaluateIrradianceAtDistance(distanceMetres);
+        const double       normalizedIrradiance = irradianceWm2 / Maths::PhysicalConstants::TotalSolarIrradianceAt1Au;
+        const double       angularRadiusRad     = EvaluateAngularRadiusAtDistance(distanceMetres);
+        const double       distanceAu           = Maths::PhysicalConstants::MetresToAu(clampedDistance);
+        const Maths::Vec3D unitToStar           = EvaluateDirectionToStar(observerWorldPoint);
+
+        Renderer::StellarPhotometry photometry{};
+        photometry.directionToStar = Maths::Vec3(
+            static_cast<float>(unitToStar.x),
+            static_cast<float>(unitToStar.y),
+            static_cast<float>(unitToStar.z)
+        );
+        photometry.irradianceWm2        = static_cast<float>(irradianceWm2);
+        photometry.normalizedIrradiance = static_cast<float>(normalizedIrradiance);
+        photometry.angularRadiusRad     = static_cast<float>(angularRadiusRad);
+        photometry.distanceAu           = static_cast<float>(distanceAu);
+        photometry.effectiveTemperatureK = static_cast<float>(m_effectiveTemperatureKelvin);
+        photometry.chromaticityRgb      = Maths::Vec3(
+            m_chromaticityColour.x,
+            m_chromaticityColour.y,
+            m_chromaticityColour.z
+        );
+        photometry.hasActiveStar        = IsActive() && IsVisible() && (m_luminosityWatts > 0.0);
+
+        return photometry;
+    }
+
     void Star::SetSunLight(std::shared_ptr<Light> sunLight) noexcept
     {
         m_sunLight = sunLight;
