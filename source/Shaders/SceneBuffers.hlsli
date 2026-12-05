@@ -46,6 +46,9 @@ cbuffer SceneConstantBuffer : register(b0)
     float4             g_adaptationParams;
     float4             g_colorGradeParams;
     float4             g_opticsParams;
+    float4             g_stellarIrradianceParams; // x: irradiance W/m^2, y: normalized 1-AU flux, z: angular radius rad, w: distance AU
+    float4             g_stellarDirectionAndFlags; // xyz: unit direction towards star, w: active star flag (1.0 or 0.0)
+    float4             g_stellarChromaticity;     // xyz: Planckian chromaticity RGB, w: effective temperature K
 };
 
 StructuredBuffer<InstanceData> g_instances : register(t0);

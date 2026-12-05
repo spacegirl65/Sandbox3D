@@ -49,6 +49,9 @@ namespace Sandbox3D::Renderer
             float4             g_adaptationParams;
             float4             g_colorGradeParams;
             float4             g_opticsParams;
+            float4             g_stellarIrradianceParams;
+            float4             g_stellarDirectionAndFlags;
+            float4             g_stellarChromaticity;
         };
 
         StructuredBuffer<InstanceData> g_instances : register(t0);
@@ -264,11 +267,12 @@ namespace Sandbox3D::Renderer
                     if (nDotL > 0.0f)
                     {
                         const float csmShadow = (i == 0u) ? CalculateCascadedShadow(input.worldPosition, N, L) : 1.0f;
-                        totalDiffuse += lightRgb * (nDotL * csmShadow);
+                        const float stellarFluxScale = (i == 0u && g_stellarDirectionAndFlags.w > 0.5f) ? max(g_stellarIrradianceParams.y, 0.0f) : 1.0f;
+                        totalDiffuse += lightRgb * (nDotL * csmShadow * stellarFluxScale);
 
                         float3 H = normalize(L + V);
                         float nDotH = max(dot(N, H), 0.0f);
-                        totalSpecular += lightRgb * (pow(nDotH, specPower) * specIntensity * csmShadow);
+                        totalSpecular += lightRgb * (pow(nDotH, specPower) * specIntensity * csmShadow * stellarFluxScale);
                     }
                 }
                 else if (lightType == 1u) // Point Light
@@ -596,7 +600,8 @@ namespace Sandbox3D::Renderer
                     if (nDotL > 0.0f)
                     {
                         const float csmShadow = (i == 0u) ? CalculateCascadedShadow(input.worldPosition, N, L) : 1.0f;
-                        radiance = lightRgb * csmShadow;
+                        const float stellarFluxScale = (i == 0u && g_stellarDirectionAndFlags.w > 0.5f) ? max(g_stellarIrradianceParams.y, 0.0f) : 1.0f;
+                        radiance = lightRgb * (csmShadow * stellarFluxScale);
                     }
                 }
                 else if (lightType == 1u) // Point Light
@@ -644,10 +649,21 @@ namespace Sandbox3D::Renderer
                 float nDotL = max(dot(N, L), 0.0f);
                 if (nDotL > 0.0f && any(radiance > 0.0f))
                 {
-                    // For directional light (the Sun), evaluate the physical 0.53-degree solar disk core
+                    // For directional light (the Sun / active Star), evaluate the distance-scaled stellar disk core
                     // alongside an expanded forward-scattering aureole modeling diffraction and optical glare
-                    const float3 L_core  = (lightType == 0u) ? GetSolarDiskLightDirection(L, V, N, 0.004625f) : L;
-                    const float3 L_glare = (lightType == 0u) ? GetSolarDiskLightDirection(L, V, N, 0.048f)     : L;
+                    const float minSolarDistanceAU    = 0.0001f;
+                    const float solarAngularRadius1AU = 0.00465047f;
+                    const float baseGlareRadius       = 0.048f;
+                    const bool  isPrimaryStarLight    = (lightType == 0u && i == 0u && g_stellarDirectionAndFlags.w > 0.5f);
+                    const float solarDistAU           = (g_adaptationParams.z > 0.0001f) ? max(g_adaptationParams.z, minSolarDistanceAU) : 1.0f;
+                    const float sunAngularRadius      = isPrimaryStarLight
+                        ? max(g_stellarIrradianceParams.z, 1e-6f)
+                        : (solarAngularRadius1AU / solarDistAU);
+                    const float glareAngularRadius    = isPrimaryStarLight
+                        ? clamp(baseGlareRadius * sqrt(saturate(g_stellarIrradianceParams.y)), sunAngularRadius, baseGlareRadius)
+                        : baseGlareRadius;
+                    const float3 L_core  = (lightType == 0u) ? GetSolarDiskLightDirection(L, V, N, sunAngularRadius)   : L;
+                    const float3 L_glare = (lightType == 0u) ? GetSolarDiskLightDirection(L, V, N, glareAngularRadius) : L;
 
                     const float3 H_core  = normalize(L_core + V);
                     const float3 H_glare = normalize(L_glare + V);
@@ -766,12 +782,6 @@ namespace Sandbox3D::Renderer
         Texture2D g_hdrSceneTexture : register(t33);
         Texture2D g_bloomTexture    : register(t34);
         SamplerState g_samplerLinear : register(s1);
-
-        struct PostProcessVertexOutput
-        {
-            float4 position : SV_POSITION;
-            float2 uv       : TEXCOORD0;
-        };
 
         float4 PSMain(PostProcessVertexOutput input) : SV_TARGET
         {

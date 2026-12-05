@@ -43,8 +43,10 @@ float4 PSMain(SkyVertexOutput input) : SV_TARGET
     const bool hasSun = HasActiveCelestialSun();
     const float3 sunDir = GetCelestialSunDirection();
 
-    // Astronomical solar distance in Astronomical Units (AU), defaulting to 1.0 AU when unspecified
-    const float solarDistAU = (g_adaptationParams.z > 0.0001f) ? g_adaptationParams.z : 1.0f;
+    // Astronomical solar distance in Astronomical Units (AU), preferring CPU-evaluated double-precision stellar distance
+    const float solarDistAU = (g_stellarDirectionAndFlags.w > 0.5f)
+        ? max(g_stellarIrradianceParams.w, 0.0001f)
+        : ((g_adaptationParams.z > 0.0001f) ? g_adaptationParams.z : 1.0f);
 
     // Deep space mode: when planetary radius is zero (or negative), evaluate pure celestial vacuum
     const bool isDeepSpace = (g_atmosphereParams.x <= 0.0f);

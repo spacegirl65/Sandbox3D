@@ -287,13 +287,21 @@ float3 EvaluateOpticalGlare(float2 uv, float aspectRatio)
     const float3 eyeForward = normalize(g_world[2].xyz);
 
     float3 sunDir = normalize(float3(0.35f, 0.92f, 0.18f));
-    for (uint lightIdx = 0u; lightIdx < min(g_lightCount, 16u); ++lightIdx)
+    if (g_stellarDirectionAndFlags.w > 0.5f)
     {
-        const uint lightType = asuint(g_lights[lightIdx].direction.w) & 0xFu;
-        if (lightType == 0u && g_lights[lightIdx].direction.y < 0.0f)
+        sunDir = normalize(g_stellarDirectionAndFlags.xyz);
+    }
+    else
+    {
+        const bool isDeepSpace = (g_atmosphereParams.x <= 0.0f);
+        for (uint lightIdx = 0u; lightIdx < min(g_lightCount, 16u); ++lightIdx)
         {
-            sunDir = -normalize(g_lights[lightIdx].direction.xyz);
-            break;
+            const uint lightType = asuint(g_lights[lightIdx].direction.w) & 0xFu;
+            if (lightType == 0u && g_lights[lightIdx].color.w > 0.0f && (isDeepSpace || g_lights[lightIdx].direction.y < 0.0f))
+            {
+                sunDir = -normalize(g_lights[lightIdx].direction.xyz);
+                break;
+            }
         }
     }
 

@@ -7,13 +7,19 @@
 
 static const float ATMOSPHERE_PI = 3.14159265358979323846f;
 
-// Returns true when an active directional celestial sun light is present in the scene
+// Returns true when an active directional celestial sun or astronomical stellar source is present in the scene
 bool HasActiveCelestialSun()
 {
+    if (g_stellarDirectionAndFlags.w > 0.5f)
+    {
+        return g_stellarIrradianceParams.x > 0.0f;
+    }
+
+    const bool isDeepSpace = (g_atmosphereParams.x <= 0.0f);
     for (uint i = 0; i < g_lightCount; ++i)
     {
         uint lightType = asuint(g_lights[i].direction.w) & 0xFu;
-        if (lightType == 0u && g_lights[i].color.w > 0.0f && g_lights[i].direction.y < 0.0f)
+        if (lightType == 0u && g_lights[i].color.w > 0.0f && (isDeepSpace || g_lights[i].direction.y < 0.0f))
         {
             return true;
         }
@@ -22,16 +28,21 @@ bool HasActiveCelestialSun()
     return false;
 }
 
-// Identifies the celestial sun vector among multiple scene lights, filtering for directional lights affecting the scene
+// Identifies the unit direction towards the celestial sun across both 3D heliocentric vacuum and planetary sky domes
 float3 GetCelestialSunDirection()
 {
+    if (g_stellarDirectionAndFlags.w > 0.5f)
+    {
+        return normalize(g_stellarDirectionAndFlags.xyz);
+    }
+
+    const bool isDeepSpace = (g_atmosphereParams.x <= 0.0f);
     for (uint i = 0; i < g_lightCount; ++i)
     {
         uint lightType = asuint(g_lights[i].direction.w) & 0xFu;
-        if (lightType == 0u) // LightType::Directional
+        if (lightType == 0u && g_lights[i].color.w > 0.0f)
         {
-            // Directional celestial sun shines downwards from the sky (direction.y < 0)
-            if (g_lights[i].direction.y < 0.0f)
+            if (isDeepSpace || g_lights[i].direction.y < 0.0f)
             {
                 return -normalize(g_lights[i].direction.xyz);
             }
@@ -226,7 +237,8 @@ void EvaluateAtmosphericScattering(
     float3 planetCenter = float3(0.0f, -g_atmosphereParams.x, 0.0f);
     float planetRadius = g_atmosphereParams.x;
     float atmRadius = g_atmosphereParams.y;
-    float sunIntensity = g_atmosphereParams.z;
+    const float stellarFluxScale = (g_stellarDirectionAndFlags.w > 0.5f) ? max(g_stellarIrradianceParams.y, 0.0f) : 1.0f;
+    float sunIntensity = g_atmosphereParams.z * stellarFluxScale;
     float ozoneCenter = g_atmosphereParams.w;
 
     float3 betaRayleigh = g_rayleighParams.xyz;
@@ -321,8 +333,9 @@ float3 EvaluateSkyRadiance(
     EvaluateAtmosphericScattering(rayStart, viewDir, rayLength, sunDir, inscattering, transmittance, stepCount);
 
     // Celestial solar disc radiance attenuated by top-of-atmosphere optical transmittance
+    const bool hasStellarSource = (g_stellarDirectionAndFlags.w > 0.5f);
     float cosTheta = dot(viewDir, sunDir);
-    float sunAngularRadius = 0.00465f; // ~0.27 degrees angular radius
+    float sunAngularRadius = hasStellarSource ? max(g_stellarIrradianceParams.z, 1e-6f) : 0.00465047f;
     float cosSunRadius = cos(sunAngularRadius);
 
     if (cosTheta > cosSunRadius)
@@ -334,7 +347,9 @@ float3 EvaluateSkyRadiance(
         if (!hitsPlanet)
         {
             float sunDisc = smoothstep(cosSunRadius - 0.00005f, cosSunRadius, cosTheta);
-            float3 sunDirectRadiance = float3(1.0f, 0.98f, 0.95f) * (g_atmosphereParams.z * 18.0f);
+            const float3 discChromaticity = hasStellarSource ? g_stellarChromaticity.xyz : float3(1.0f, 0.98f, 0.95f);
+            const float stellarFluxScale = hasStellarSource ? max(g_stellarIrradianceParams.y, 0.0f) : 1.0f;
+            float3 sunDirectRadiance = discChromaticity * (g_atmosphereParams.z * stellarFluxScale * 18.0f);
             inscattering += sunDirectRadiance * (transmittance * sunDisc);
         }
     }

@@ -1124,14 +1124,17 @@ float4 PSMain(VertexOutput input) : SV_TARGET
                 solarShadow = 1.0f;
             }
 
-            totalDiffuse += lightRgb * (nDotL * solarShadow);
-            totalTransmission += lightRgb * (transmission * solarShadow);
+            const float stellarFluxScale = (i == 0u && g_stellarDirectionAndFlags.w > 0.5f) ? max(g_stellarIrradianceParams.y, 0.0f) : 1.0f;
+            const float weightedShadow = solarShadow * stellarFluxScale;
+
+            totalDiffuse += lightRgb * (nDotL * weightedShadow);
+            totalTransmission += lightRgb * (transmission * weightedShadow);
 
             if (nDotL > 0.0f)
             {
                 float3 H = normalize(L + V);
                 float nDotH = max(dot(normalPerturbed, H), 0.0f);
-                totalSpecular += lightRgb * (pow(nDotH, specPower) * specIntensity * solarShadow);
+                totalSpecular += lightRgb * (pow(nDotH, specPower) * specIntensity * weightedShadow);
             }
         }
         else if (lightType == 1u) // Point Light

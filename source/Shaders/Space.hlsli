@@ -132,22 +132,28 @@ float EvaluateAngularSeparation(float3 dirA, float3 dirB)
     return 2.0f * asin(saturate(0.5f * length(dirA - dirB)));
 }
 
-// Evaluates the real-world vacuum Sun across any heliocentric distance in Astronomical Units (AU)
+// Evaluates the real-world vacuum Sun / active Star across any heliocentric distance in Astronomical Units (AU)
 void EvaluateVacuumSun(float3 viewDir, float3 sunDir, float solarDistanceAU, out float3 outSunRadiance, out float outDiscMask)
 {
-    const float minSolarDistanceAU = 0.001f;
+    const float minSolarDistanceAU = 0.0001f;
     const float solarAngularRadius1AU = 0.00465047f;
     const float pixelAngularFloor = 0.00025f;
     const float effectiveRadiusFloor = 1e-6f;
     const float limbMuFloor = 0.01f;
     const float innerCoronaScaleFloor = 0.0003f;
     const float photospherePeakRadiance = 24.0f;
+    const float maxResolvedBrightnessRatio = 64.0f;
 
+    const bool hasStellarSource = (g_stellarDirectionAndFlags.w > 0.5f);
     const float distAU = max(solarDistanceAU, minSolarDistanceAU);
-    const float invSquareFlux = 1.0f / (distAU * distAU);
+    const float invSquareFlux = hasStellarSource
+        ? max(g_stellarIrradianceParams.y, 0.0f)
+        : (1.0f / (distAU * distAU));
 
-    // True solar photosphere angular radius: 0.00465047 radians (~0.2665 degrees, 31.98 arcmin diameter) at 1.0 AU
-    const float sunAngularRadius = solarAngularRadius1AU / distAU;
+    // Apparent stellar photosphere angular radius: arcsin(min(1, R_star / r)), or 0.00465047 rad / distAU fallback
+    const float sunAngularRadius = hasStellarSource
+        ? max(g_stellarIrradianceParams.z, effectiveRadiusFloor)
+        : (solarAngularRadius1AU / distAU);
 
     // High-precision angular separation between view ray and solar centre
     const float theta = EvaluateAngularSeparation(viewDir, sunDir);
@@ -156,8 +162,11 @@ void EvaluateVacuumSun(float3 viewDir, float3 sunDir, float solarDistanceAU, out
     const float pixelAngularSize = max(length(fwidth(viewDir)), pixelAngularFloor);
     const float effectiveRadius = max(sunAngularRadius, pixelAngularSize * 0.65f);
 
-    // Sub-pixel coverage scaling when the solar disc shrinks below 1 pixel in the outer solar system (> 20 AU)
-    const float subPixelCoverage = saturate((sunAngularRadius * sunAngularRadius) / (effectiveRadius * effectiveRadius));
+    // Conserves surface radiance on resolved photospheres while scaling sub-pixel unresolved stars strictly by L / (4 * pi * r^2)
+    const float resolvedCoverage = min(
+        invSquareFlux * ((solarAngularRadius1AU * solarAngularRadius1AU) / max(effectiveRadius * effectiveRadius, 1e-12f)),
+        maxResolvedBrightnessRatio
+    );
 
     // Anti-aliased photosphere disc mask
     outDiscMask = 1.0f - smoothstep(effectiveRadius - pixelAngularSize * 0.5f, effectiveRadius + pixelAngularSize * 0.5f, theta);
@@ -167,17 +176,21 @@ void EvaluateVacuumSun(float3 viewDir, float3 sunDir, float solarDistanceAU, out
     const float mu = sqrt(saturate(1.0f - rNorm * rNorm));
     const float3 limbDarkening = pow(max(mu, limbMuFloor), float3(0.42f, 0.54f, 0.68f));
 
-    // TODO: Dynamically compute solar photosphere and coronal colour from camera position and atmospheric optical transmittance.
-    // Currently assumes exo-atmospheric Air Mass Zero (AM0) vacuum: 5778 K G2V sunlight relative to a 6500 K D65 display white point.
     const float3 am0PhotosphereTint = float3(1.00f, 0.985f, 0.95f);
     const float3 am0CoronaTint      = float3(1.00f, 0.95f, 0.88f);
-    const float3 photosphereRadiance = am0PhotosphereTint * limbDarkening * (photospherePeakRadiance * subPixelCoverage);
+    const float3 photosphereTint    = hasStellarSource
+        ? lerp(am0PhotosphereTint, g_stellarChromaticity.xyz, 0.75f)
+        : am0PhotosphereTint;
+    const float3 coronaTint         = hasStellarSource
+        ? (g_stellarChromaticity.xyz * float3(1.00f, 0.965f, 0.925f))
+        : am0CoronaTint;
+    const float3 photosphereRadiance = photosphereTint * limbDarkening * (photospherePeakRadiance * resolvedCoverage);
 
     // Translucent multi-scale K/F-corona and optical small-angle scatter aureole outside the photosphere limb
     const float dTheta = max(theta - sunAngularRadius, 0.0f);
     const float innerCorona = 0.24f / pow(1.0f + dTheta / max(sunAngularRadius * 0.40f, innerCoronaScaleFloor), 2.3f);
     const float outerAureole = 0.022f / pow(1.0f + dTheta / 0.018f, 1.85f);
-    const float3 coronaRadiance = am0CoronaTint * ((innerCorona + outerAureole) * invSquareFlux);
+    const float3 coronaRadiance = coronaTint * ((innerCorona + outerAureole) * min(invSquareFlux, maxResolvedBrightnessRatio));
 
     outSunRadiance = photosphereRadiance * outDiscMask + coronaRadiance;
 }
@@ -208,8 +221,15 @@ float3 EvaluateSolarLensFlare(float3 viewDir, float3 sunDir, float solarDistance
     const float glarePeakClamp = 12.0f;
     const float projFloor = 0.0001f;
 
+    const bool hasStellarSource = (g_stellarDirectionAndFlags.w > 0.5f);
     const float distAU = max(solarDistanceAU, minSolarDistanceAU);
-    const float flareFlux = min(1.0f / (distAU * distAU), glarePeakClamp);
+    const float rawFlux = hasStellarSource
+        ? max(g_stellarIrradianceParams.y, 0.0f)
+        : (1.0f / (distAU * distAU));
+    const float flareFlux = min(rawFlux, glarePeakClamp);
+    const float3 stellarChromaMod = hasStellarSource
+        ? lerp(float3(1.0f, 1.0f, 1.0f), g_stellarChromaticity.xyz / max(max(g_stellarChromaticity.x, max(g_stellarChromaticity.y, g_stellarChromaticity.z)), 0.001f), 0.70f)
+        : float3(1.0f, 1.0f, 1.0f);
 
     // High-precision angular separation from the solar centre
     const float theta = EvaluateAngularSeparation(viewDir, sunDir);
@@ -314,7 +334,7 @@ float3 EvaluateSolarLensFlare(float3 viewDir, float3 sunDir, float solarDistance
         }
     }
 
-    return (glareColor + starburst + ghosts) * flareFlux;
+    return (glareColor * stellarChromaMod + starburst * stellarChromaMod + ghosts) * flareFlux;
 }
 
 // Master evaluation function for the deep-space celestial cosmic sphere (4pi steradians)
@@ -334,7 +354,9 @@ float3 EvaluateCosmicRadiance(float3 viewDir, float3 sunDir, float solarDistance
 
     // Attenuate faint background stars inside the immediate solar glare cone where optical scatter swamps starlight
     const float theta = EvaluateAngularSeparation(viewDir, sunDir);
-    const float invSquareFlux = saturate(1.0f / max(solarDistanceAU * solarDistanceAU, 0.0001f));
+    const float invSquareFlux = (g_stellarDirectionAndFlags.w > 0.5f)
+        ? saturate(g_stellarIrradianceParams.y)
+        : saturate(1.0f / max(solarDistanceAU * solarDistanceAU, 0.0001f));
     const float glareStarVisibility = saturate(1.0f - 0.88f * exp(-theta / 0.10f) * invSquareFlux);
 
     // Solid solar photosphere disc physically occludes background stars directly behind the Sun

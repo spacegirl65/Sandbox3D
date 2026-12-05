@@ -337,7 +337,8 @@ float4 PSMain(VertexOutput input) : SV_TARGET
             if (nDotL > 0.0f)
             {
                 const float csmShadow = (i == 0u) ? CalculateCascadedShadow(input.worldPosition, N, L) : 1.0f;
-                radiance = lightRgb * csmShadow;
+                const float stellarFluxScale = (i == 0u && g_stellarDirectionAndFlags.w > 0.5f) ? max(g_stellarIrradianceParams.y, 0.0f) : 1.0f;
+                radiance = lightRgb * (csmShadow * stellarFluxScale);
             }
         }
         else if (lightType == 1u) // Point Light
@@ -385,13 +386,19 @@ float4 PSMain(VertexOutput input) : SV_TARGET
         float nDotL = max(dot(N, L), 0.0f);
         if (nDotL > 0.0f && any(radiance > 0.0f))
         {
-            // For directional light (the Sun), evaluate the distance-scaled solar photosphere disc
+            // For directional light (the Sun / active Star), evaluate the distance-scaled stellar photosphere disc
             // alongside an expanded forward-scattering aureole modelling diffraction and optical glare
-            const float minSolarDistanceAU    = 0.001f;
+            const float minSolarDistanceAU    = 0.0001f;
             const float solarAngularRadius1AU = 0.00465047f;
-            const float glareAngularRadius    = 0.048f;
+            const float baseGlareRadius       = 0.048f;
+            const bool  isPrimaryStarLight    = (lightType == 0u && i == 0u && g_stellarDirectionAndFlags.w > 0.5f);
             const float solarDistAU           = (g_adaptationParams.z > 0.0001f) ? max(g_adaptationParams.z, minSolarDistanceAU) : 1.0f;
-            const float sunAngularRadius      = solarAngularRadius1AU / solarDistAU;
+            const float sunAngularRadius      = isPrimaryStarLight
+                ? max(g_stellarIrradianceParams.z, 1e-6f)
+                : (solarAngularRadius1AU / solarDistAU);
+            const float glareAngularRadius    = isPrimaryStarLight
+                ? clamp(baseGlareRadius * sqrt(saturate(g_stellarIrradianceParams.y)), sunAngularRadius, baseGlareRadius)
+                : baseGlareRadius;
 
             const float3 L_core  = (lightType == 0u) ? GetSolarDiskLightDirection(L, V, N, sunAngularRadius)   : L;
             const float3 L_glare = (lightType == 0u) ? GetSolarDiskLightDirection(L, V, N, glareAngularRadius) : L;
