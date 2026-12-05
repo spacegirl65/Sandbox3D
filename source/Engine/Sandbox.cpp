@@ -172,6 +172,7 @@ namespace Sandbox3D
         }
 
         m_renderer.SetShowGizmo(m_useSpectatorCamera);
+        SyncStellarPhotometry();
 
         Core::Logger::LogInfo("[Sandbox] Scene loaded from file.");
     }
@@ -217,6 +218,23 @@ namespace Sandbox3D
         return m_scene.GetLightData(cameraPos);
     }
 
+    Renderer::StellarPhotometry Sandbox::EvaluateStellarPhotometry() const noexcept
+    {
+        const auto* activeCamera = GetActiveCamera();
+        const Maths::Vec3D cameraPos = activeCamera ? activeCamera->GetPosition() : Maths::Vec3D::Zero();
+        return m_scene.EvaluateStellarPhotometry(cameraPos);
+    }
+
+    void Sandbox::SyncStellarPhotometry() noexcept
+    {
+        const Renderer::StellarPhotometry photometry = EvaluateStellarPhotometry();
+        m_renderer.SetStellarPhotometry(photometry);
+        if (m_playRenderer && m_playRenderer != &m_renderer)
+        {
+            m_playRenderer->SetStellarPhotometry(photometry);
+        }
+    }
+
     Engine::Camera* Sandbox::GetActiveCamera() noexcept
     {
         auto character = m_scene.GetCharacter();
@@ -255,6 +273,7 @@ namespace Sandbox3D
             character->ResetInputState();
             character->SetHorizontalSpeed(Maths::Vec3D{ 0.0, 0.0, 0.0 });
         }
+        SyncStellarPhotometry();
     }
 
     void Sandbox::SetSpectatorCameraActive(bool active) noexcept
@@ -308,6 +327,7 @@ namespace Sandbox3D
         {
             camera->SetLookAt(m_cameraPosition, m_cameraTarget, cameraUp);
         }
+        SyncStellarPhotometry();
     }
 
     void Sandbox::SetSunAzimuth(float azimuthRadians) noexcept
@@ -470,6 +490,7 @@ namespace Sandbox3D
             m_visibleCells.clear();
             m_spatialGrid.UpdateVisibility(*activeCamera, m_visibleCells);
         }
+        SyncStellarPhotometry();
     }
 
     void Sandbox::ResolveCollisions([[maybe_unused]] float deltaTime) noexcept
@@ -559,6 +580,7 @@ namespace Sandbox3D
 
         SetAtmosphereParameters(snapshot.atmosphereParams);
         m_renderer.SetShowGizmo(m_useSpectatorCamera);
+        SyncStellarPhotometry();
 
         m_spatialGrid.Clear();
         for (const auto& body : m_scene.GetBodies())

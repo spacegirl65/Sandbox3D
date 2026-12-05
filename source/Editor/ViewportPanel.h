@@ -18,6 +18,11 @@
 
 struct ImGuiContext;
 
+namespace Sandbox3D::Engine
+{
+    class Scene;
+}
+
 namespace Sandbox3D::Editor
 {
     // Renders the offscreen 3D editor viewport, playback toolbar, and free-look camera controls
@@ -47,7 +52,8 @@ namespace Sandbox3D::Editor
             float targetUps,
             bool windowFocused,
             ImGuiContext* imguiContext,
-            const SrvAllocFn& allocateSrv
+            const SrvAllocFn& allocateSrv,
+            const Engine::Scene* scene = nullptr
         );
 
         void Draw(EditorContext& context);

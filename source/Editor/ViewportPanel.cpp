@@ -167,7 +167,8 @@ namespace Sandbox3D::Editor
         float targetUps,
         bool windowFocused,
         ImGuiContext* imguiContext,
-        const SrvAllocFn& allocateSrv)
+        const SrvAllocFn& allocateSrv,
+        const Engine::Scene* scene)
     {
         if (m_desiredWidth > 0 && m_desiredHeight > 0 &&
             (m_desiredWidth != m_width || m_desiredHeight != m_height))
@@ -180,12 +181,20 @@ namespace Sandbox3D::Editor
 
         UpdateCamera(deltaTime, windowFocused, imguiContext);
 
+        std::span<const Renderer::GpuLight> effectiveLights = lights;
+        if (scene)
+        {
+            const Maths::Vec3D observerPosition = m_camera.GetPosition();
+            m_renderer.SetStellarPhotometry(scene->EvaluateStellarPhotometry(observerPosition));
+            effectiveLights = scene->GetLightData(observerPosition);
+        }
+
         m_renderer.Render(
             commandQueue,
             renderItems,
-            lights,
+            effectiveLights,
             /* vSync = */ false,
-            renderItems.size(),
+            scene ? scene->GetObjects().size() : renderItems.size(),
             updatesPerSecond,
             targetUps
         );

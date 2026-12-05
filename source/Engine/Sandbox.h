@@ -77,6 +77,7 @@ namespace Sandbox3D
         [[nodiscard]] Engine::Light* GetSunLight() noexcept { return m_scene.GetSunLight(); }
         [[nodiscard]] const Engine::Light* GetSunLight() const noexcept { return m_scene.GetSunLight(); }
         [[nodiscard]] std::span<const Renderer::GpuLight> GetLightData() const noexcept;
+        [[nodiscard]] Renderer::StellarPhotometry EvaluateStellarPhotometry() const noexcept;
 
         // Celestial solar ephemeris and atmospheric illumination inspection
         [[nodiscard]] float GetSunAzimuth() const noexcept { return m_sunAzimuth; }
@@ -110,6 +111,7 @@ namespace Sandbox3D
 
     private:
         // Ephemeris and atmosphere mutators
+        void SyncStellarPhotometry() noexcept;
         void SetSunAzimuth(float azimuthRadians) noexcept;
         void SetSunElevation(float elevationRadians) noexcept;
         void SetSunAngles(float azimuthRadians, float elevationRadians) noexcept;

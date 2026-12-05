@@ -259,7 +259,8 @@ namespace Sandbox3D::Editor
             [this](D3D12_CPU_DESCRIPTOR_HANDLE* outCpu, D3D12_GPU_DESCRIPTOR_HANDLE* outGpu)
             {
                 AllocateSrvDescriptor(outCpu, outGpu);
-            }
+            },
+            m_context.scene
         );
     }
 

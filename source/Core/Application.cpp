@@ -283,6 +283,7 @@ namespace Sandbox3D::Core
                 const bool shouldRenderPlayWindow = isRendererActive && isPlaying;
                 if (shouldRenderPlayWindow)
                 {
+                    m_renderer.SetStellarPhotometry(m_sandbox->EvaluateStellarPhotometry());
                     m_renderer.Render(
                         m_graphicsEngine.GetCommandQueue(),
                         m_sandbox->GetRenderItems(),
